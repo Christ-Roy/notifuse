@@ -3,6 +3,7 @@ package mailbox
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -11,6 +12,13 @@ import (
 )
 
 func boxStore(t *testing.T) (*Store, func(uid uint32, profile, to, subject string) string) {
+	t.Helper()
+	st, add, _ := boxStoreDB(t)
+	return st, add
+}
+
+// boxStoreDB : comme boxStore, avec la base pour les tests qui posent un état (prospect, traité).
+func boxStoreDB(t *testing.T) (*Store, func(uid uint32, profile, to, subject string) string, *sql.DB) {
 	t.Helper()
 	st, db := testStore(t)
 	for _, sp := range veridianmig.Default.List() {
@@ -37,7 +45,7 @@ func boxStore(t *testing.T) (*Store, func(uid uint32, profile, to, subject strin
 			t.Fatal(err)
 		}
 		return m.ID
-	}
+	}, db
 }
 
 func TestBoxIndex_FoldersFlagsAndScope(t *testing.T) {
@@ -148,5 +156,40 @@ func TestBoxRaw_StableAndCRLF(t *testing.T) {
 	}
 	if got := BoxRaw(&Message{RawEML: []byte("A: b\n\nc\r\n")}); string(got) != "A: b\r\n\r\nc\r\n" {
 		t.Fatalf("%q", got)
+	}
+}
+
+
+// TestBoxIndex_HorsProspectionVisible : la passerelle IMAP est la boîte du client, elle montre TOUT son
+// courrier. Cas réel du 03/12 (ilumphotos) : une demande de devis reçue en copie cachée, classée
+// prospect=false, n'apparaissait dans aucun dossier d'Apple Mail. Le périmètre prospect reste un filtre
+// de la console (mail:list --scope), jamais de la passerelle.
+func TestBoxIndex_HorsProspectionVisible(t *testing.T) {
+	st, add, db := boxStoreDB(t)
+	ctx := context.Background()
+	id := add(1, "pA", "arthur@boite.fr", "boda")
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET prospect = FALSE WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	in := func(f BoxFolder) bool {
+		l, err := st.BoxIndex(ctx, "ws", "pA", f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range l {
+			if e.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	if !in(BoxInbox) {
+		t.Fatal("un entrant hors prospection n'est pas dans INBOX : le client ne le voit nulle part")
+	}
+	if _, err := db.Exec(`UPDATE veridian_mail_message SET handled_at = NOW() WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if !in(BoxArchive) || in(BoxInbox) {
+		t.Fatal("un entrant hors prospection traité doit être dans Archive, et seulement là")
 	}
 }

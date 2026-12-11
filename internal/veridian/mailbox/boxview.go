@@ -34,10 +34,12 @@ const boxPurgedFlag = "$purged"
 
 var boxFolderWhere = map[BoxFolder]string{
 	// La réception = à traiter : un message traité (ou archivé depuis un client) n'y est plus, il est dans Archive.
+	// TOUT le courrier stocké s'y voit (11/12) : la passerelle est la boîte du client. Le périmètre prospect
+	// (fiche 105) est un filtre de la console, jamais de la passerelle : un devis reçu en copie cachée y restait invisible.
 	BoxInbox: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND m.handled_at IS NULL
-		AND m.prospect IS NOT FALSE AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
+		AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
 	BoxArchive: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND m.handled_at IS NOT NULL
-		AND m.prospect IS NOT FALSE AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
+		AND NOT COALESCE(f.hidden, FALSE) AND NOT COALESCE(f.junk, FALSE)`,
 	BoxJunk: `m.direction = 'in' AND m.kind IN ('reply_human','reply_auto','other') AND COALESCE(f.junk, FALSE)
 		AND NOT COALESCE(f.hidden, FALSE)`,
 	BoxRejects: `m.direction = 'in' AND m.kind IN ('bounce_hard','bounce_soft','dsn') AND NOT COALESCE(f.hidden, FALSE)`,
