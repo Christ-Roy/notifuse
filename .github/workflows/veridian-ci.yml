@@ -986,9 +986,12 @@ jobs:
       - name: Cleanup test tenants via admin API (proper, no SQL bricolage)
         if: github.event.inputs.skip_wipe != 'true'
         env:
-          HUB_SECRET: ${{ secrets.NOTIFUSE_HUB_API_SECRET_STAGING }}
+          # 13/12/2026 : jeton du compte de service « e2e staging de Mail » du Hub de staging (scripts/e2e/jeton_service.py).
+          # Avant : signature v1, refusée depuis le 29/11 (VER-264) ; chaque appel prenait 401 sans que rien ne le dise.
+          NOTIFUSE_E2E_CLIENT_ID: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_ID }}
+          NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_SECRET }}
         run: |
-          # Wipe via /api/veridian/admin/wipe-test-tenants (HMAC signed) :
+          # Wipe via /api/veridian/admin/wipe-test-tenants (Bearer du compte de service, AdminOrHMAC) :
           # appelle WorkspaceService.DeleteWorkspace upstream (DROP DATABASE
           # propre + workspace row) + planRepo.HardDelete sur la veridian_plan.
           # Skip les tenants matchant safety_client_prefixes (clients reels).
@@ -1005,17 +1008,19 @@ jobs:
           # (DROP DATABASE avec connections actives → restart → healthcheck
           # planté). L'option reste activable manuellement par Robert via curl
           # à la demande pour les nettoyages ponctuels.
+          JETON=$(python3 scripts/e2e/jeton_service.py --hub https://hub.staging.veridian.site) || { echo "::error::jeton de service du Hub de staging non obtenu"; exit 1; }
+          echo "::add-mask::${JETON}"
           for prefix in chaos magic stat paywall pwsus pwdel pwpath pwread autotest idem bump dbg smoke fresh statsus statdel up down unkplan resume sus mag genmag magtam magicre delconf e2e replaytest tampertest wrongsecret huge nofix wscre wscre2 uiguard direct paywsmoke; do
             BODY="{\"prefix\":\"${prefix}\"}"
-            TS=$(date +%s%3N)
-            SIG=$(echo -n "${TS}.${BODY}" | openssl dgst -sha256 -hmac "${HUB_SECRET}" -hex | awk '{print $2}')
-            RESP=$(curl -sS -X POST "https://notifuse.staging.veridian.site/api/veridian/admin/wipe-test-tenants" \
+            CODE=$(curl -sS -o /tmp/wipe.json -w '%{http_code}' -X POST "https://notifuse.staging.veridian.site/api/veridian/admin/wipe-test-tenants" \
               -H "Content-Type: application/json" \
-              -H "X-Veridian-Hub-Signature: ${SIG}" \
-              -H "X-Veridian-Timestamp: ${TS}" \
+              -H "Authorization: Bearer ${JETON}" \
               -d "${BODY}")
-            WIPED=$(echo "$RESP" | jq -r '.wiped | length' 2>/dev/null || echo "0")
-            ERRORS=$(echo "$RESP" | jq -r '.errors | length' 2>/dev/null || echo "0")
+            if [ "$CODE" != "200" ]; then
+              echo "::error::wipe prefix=${prefix} → HTTP ${CODE} : $(head -c 200 /tmp/wipe.json)"; exit 1
+            fi
+            WIPED=$(jq -r '.wiped | length' /tmp/wipe.json 2>/dev/null || echo "0")
+            ERRORS=$(jq -r '.errors | length' /tmp/wipe.json 2>/dev/null || echo "0")
             if [ "$WIPED" != "0" ] || [ "$ERRORS" != "0" ]; then
               echo "  prefix=${prefix} wiped=${WIPED} errors=${ERRORS}"
             fi
@@ -1051,7 +1056,11 @@ jobs:
       # 31/05). Les specs cross-app simulent le Hub vers Notifuse via HMAC
       # (HUB_API_SECRET). La valeur saas-hub.staging.veridian.site ne résolvait
       # de toute façon pas (ticket 2026-05-25-ci-hub-url-saas-hub-unreachable, clos).
-      HUB_API_SECRET: ${{ secrets.NOTIFUSE_HUB_API_SECRET_STAGING }}
+      # 13/12/2026 : plus de secret HMAC. Jeton du compte de service « e2e staging de Mail » du Hub de STAGING
+      # (tests/e2e-veridian/hub-signature.ts). Les cas qui exigent la vraie signature du Hub se sautent (issue-magic-link).
+      NOTIFUSE_E2E_CLIENT_ID: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_ID }}
+      NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_SECRET }}
+      HUB_OAUTH_TOKEN_URL: https://hub.staging.veridian.site/api/oauth/token
       # === Veridian patch 2026-05-22 — activer les tests E2E hub-sync-resilience ===
       # STAGING_DB_CONTAINER permet à hub-sync-resilience.spec.ts de faire
       # `docker exec ... psql` pour forcer last_hub_sync_at = NOW - 73h. Le runner
@@ -1123,6 +1132,8 @@ jobs:
           node --experimental-strip-types --test hub-signature.test.mjs prod-residue.test.mjs prod-safe-fichiers.test.mjs
           # Collecte @prod-safe en mode prod (jeton de service, sans HUB_API_SECRET) : au moins un test, sinon rouge.
           E2E_PROD_MODE=1 NOTIFUSE_URL=https://collecte.invalid NOTIFUSE_E2E_CLIENT_ID=x NOTIFUSE_E2E_CLIENT_SECRET=y npx playwright test --project=chromium --grep @prod-safe --list 2>&1 | tail -3 | grep -E "Total: [1-9][0-9]* tests"
+          # Collecte de toute la suite au jeton seul (staging, sans HUB_API_SECRET) : une spec qui lève au chargement la vide.
+          NOTIFUSE_URL=https://collecte.invalid NOTIFUSE_E2E_CLIENT_ID=x NOTIFUSE_E2E_CLIENT_SECRET=y npx playwright test --project=chromium --list 2>&1 | tail -3 | grep -E "Total: [1-9][0-9]* tests"
       - name: Run e2e
         run: |
           cd tests/e2e-veridian
@@ -1156,15 +1167,16 @@ jobs:
     env:
       # Secret admin du Hub staging (users/create, onboarding/invite, delete-tenant). Jamais affiché.
       ADMIN_SECRET_STAGING: ${{ secrets.HUB_ADMIN_SECRET_STAGING }}
-      # Signature Hub → Mail de STAGING (provision et retrait de l'espace jetable du compte de test). Jamais affichée.
-      HUB_API_SECRET_STAGING: ${{ secrets.NOTIFUSE_HUB_API_SECRET_STAGING }}
+      # Provision et retrait de l'espace jetable du compte de test : jeton du compte de service (13/12/2026), plus de HMAC.
+      NOTIFUSE_E2E_CLIENT_ID: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_ID }}
+      NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_SECRET }}
       E2E_SABOTER: ${{ github.event.inputs.saboter == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: Tests hors ligne de l'aide (faux Hub, faux Mail)
         env:
           E2E_SABOTER: '0'  # le mutant se voit dans l'étape réelle, pas ici
-        run: nice -n 19 python3 -m unittest scripts/e2e/test_hub_session.py
+        run: nice -n 19 python3 -m unittest scripts/e2e/test_hub_session.py scripts/e2e/test_jeton_service.py
       - name: Connexion réelle au Hub staging puis session de Mail
         run: |
           set -u

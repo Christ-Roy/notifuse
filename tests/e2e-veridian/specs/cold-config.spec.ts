@@ -22,7 +22,7 @@ import { hubClient } from '../hub-signature';
 import { hubId } from '../hub-id';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 
 if (!NOTIFUSE_URL) {
   throw new Error('NOTIFUSE_URL env var required');
@@ -133,12 +133,12 @@ test.describe('@prod-safe Cold outreach — routes montées + auth', () => {
 
 // Ces tests exigent le secret HMAC pour provisionner. En prod ils sont skip
 // (on ne crée pas de tenant en prod) ; en staging CI HUB_API_SECRET est injecté.
-const mutationDescribe = HUB_API_SECRET ? test.describe.serial : test.describe.skip;
+const mutationDescribe = (HUB_API_SECRET || process.env.NOTIFUSE_E2E_CLIENT_ID) ? test.describe.serial : test.describe.skip;
 
 const provisioned: string[] = [];
 
 test.afterAll(async () => {
-  if (!HUB_API_SECRET || provisioned.length === 0) return;
+  if (!(HUB_API_SECRET || process.env.NOTIFUSE_E2E_CLIENT_ID) || provisioned.length === 0) return;
   const ids = [...provisioned];
   provisioned.length = 0;
   try {

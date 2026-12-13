@@ -32,12 +32,12 @@ import { hubClient } from '../../hub-signature';
 import { hubId } from '../../hub-id';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 const STAGING_DB_PSQL_URL = process.env.STAGING_DB_PSQL_URL;
 const STAGING_DB_CONTAINER = process.env.STAGING_DB_CONTAINER;
 
-if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-  throw new Error('NOTIFUSE_URL and HUB_API_SECRET env vars required');
+if (!NOTIFUSE_URL || !(HUB_API_SECRET || process.env.NOTIFUSE_E2E_CLIENT_ID)) {
+  throw new Error('NOTIFUSE_URL et HUB_API_SECRET (ou NOTIFUSE_E2E_CLIENT_ID/_SECRET, jeton de service) requis');
 }
 
 const RUN_STAMP = Date.now().toString(36).slice(-6);

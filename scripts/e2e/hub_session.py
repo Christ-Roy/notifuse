@@ -25,6 +25,9 @@ Sortie : 0 prouvé, 1 défaut, 2 non abouti. Toute étape HTTP inattendue sort e
 Essai de bout en bout (comptes réels) : python3 hub_session.py [--hub URL] [--mail URL] [--chemin /console] ; E2E_SABOTER=1 omet l'étape csrf."""
 import argparse, atexit, http.cookiejar, json, os, re, secrets, sys, time, urllib.error, urllib.parse, urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jeton_service  # noqa: E402
+
 HUB_STAGING = "https://hub.staging.veridian.site"
 MAIL_STAGING = "https://notifuse.staging.veridian.site"  # notifuse_common.BASES["staging"]
 DOMAINE = "veridian.site"
@@ -191,20 +194,31 @@ class CompteTest:
 
     # -- (c bis) le callback OIDC de Mail ne crée jamais de compte (fiche 109) : l'épreuve provisionne, comme le Hub, un espace
     # Mail jetable dont le compte de test est propriétaire (route signée /api/tenants/provision), retiré à la fin.
+    # Authentification : le jeton du compte de service plateforme du Hub (NOTIFUSE_E2E_CLIENT_ID/_SECRET, la CI depuis le
+    # 13/12/2026), sinon la signature HMAC (HUB_API_SECRET_STAGING, lancement local sur le bastion).
     def ouvrir_mail(self, mail=MAIL_STAGING, secret=None):
         secret = secret or os.environ.get("HUB_API_SECRET_STAGING", "")
-        if not secret:
-            raise NonAbouti("(c bis) provision Mail", "HUB_API_SECRET_STAGING absent")
+        self._ids_service = jeton_service.identifiants()
+        if not self._ids_service and not secret:
+            raise NonAbouti("(c bis) provision Mail", "ni jeton de service (NOTIFUSE_E2E_CLIENT_ID/_SECRET) ni HUB_API_SECRET_STAGING")
         self.espace = "tst" + secrets.token_hex(5)
-        self._mail, self._secret_mail = mail.rstrip("/"), secret
+        self._mail, self._secret_mail, self._jwt_service = mail.rstrip("/"), secret, None
         self._signe("(c bis) provision Mail", "POST", "/api/tenants/provision",
                     {"tenant_id": self.espace, "owner_email": self.email, "owner_hub_user_id": self.hub_user_id, "plan": "free"})
 
     def _signe(self, etape, methode, route, corps):
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "internal", "http", "agentcli"))
-        from notifuse_common import hmac_headers  # signature v2 du Hub, la même que la CLI embarquée
         raw = json.dumps(corps)
-        entetes = hmac_headers(self._secret_mail, raw, methode, route)
+        if getattr(self, "_ids_service", None):
+            if not self._jwt_service:
+                try:
+                    self._jwt_service = jeton_service.jeton(self.hub, *self._ids_service)
+                except (jeton_service.Refus, jeton_service.NonAbouti) as e:
+                    raise NonAbouti(etape, f"jeton de service : {e}")
+            entetes = {"Authorization": f"Bearer {self._jwt_service}"}
+        else:
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "internal", "http", "agentcli"))
+            from notifuse_common import hmac_headers  # signature v2 du Hub, la même que la CLI embarquée
+            entetes = hmac_headers(self._secret_mail, raw, methode, route)
         req = urllib.request.Request(self._mail + route, data=raw.encode(), method=methode,
                                      headers={"Content-Type": "application/json", "User-Agent": UA, **entetes})
         try:

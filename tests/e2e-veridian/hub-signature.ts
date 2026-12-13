@@ -94,31 +94,58 @@ export function oublierJeton(): void {
   jetonCache = null
 }
 
-async function demanderJeton(url: string, form: Record<string, string>, fetchImpl: typeof fetch): Promise<any> {
-  const r = await fetchImpl(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': JETON_USER_AGENT },
-    body: new URLSearchParams(form).toString(),
-  })
-  const texte = await r.text()
-  if (!r.ok) throw new Error(`jeton de service : ${form.grant_type} refusé par le Hub (HTTP ${r.status}) ${texte.slice(0, 160)}`)
-  const j = JSON.parse(texte)
-  if (!j.access_token) throw new Error(`jeton de service : ${form.grant_type} sans access_token`)
-  return j
+// Le Hub de staging peut dormir (Sablier) : le premier appel prend une redirection ou une page d'attente. On réessaie
+// ce qui n'est pas un refus du Hub (réseau, 3xx, 5xx, réponse qui n'est pas du JSON) ; un 4xx casse tout de suite.
+export const JETON_ESSAIS = 4
+async function demanderJeton(
+  url: string,
+  form: Record<string, string>,
+  fetchImpl: typeof fetch,
+  attendre: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
+): Promise<any> {
+  let derniere = ''
+  for (let essai = 1; essai <= JETON_ESSAIS; essai++) {
+    try {
+      const r = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': JETON_USER_AGENT },
+        body: new URLSearchParams(form).toString(),
+        redirect: 'manual',
+      })
+      const texte = await r.text()
+      if (r.status >= 400 && r.status < 500) {
+        throw Object.assign(new Error(`jeton de service : ${form.grant_type} refusé par le Hub (HTTP ${r.status}) ${texte.slice(0, 160)}`), { definitif: true })
+      }
+      if (r.ok) {
+        const j = JSON.parse(texte)
+        if (j.access_token) return j
+        derniere = 'réponse sans access_token'
+      } else {
+        derniere = `HTTP ${r.status}`
+      }
+    } catch (e: any) {
+      if (e?.definitif) throw e
+      derniere = e?.message ?? String(e)
+    }
+    if (essai < JETON_ESSAIS) await attendre(3000 * essai)
+  }
+  throw new Error(`jeton de service : ${form.grant_type} non abouti après ${JETON_ESSAIS} essais (${derniere})`)
 }
 
 /** JWT d'app du compte de service, en cache jusqu'à 2 min de son expiration (un run dépasse parfois 15 min). */
 export async function jetonService(
   env: NodeJS.ProcessEnv = process.env,
   fetchImpl: typeof fetch = fetch,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  attendre?: (ms: number) => Promise<void>
 ): Promise<string> {
   if (jetonCache && jetonCache.expire - now() > JETON_MARGE_MS) return jetonCache.jwt
   const url = env.HUB_OAUTH_TOKEN_URL || JETON_TOKEN_URL
   const cc = await demanderJeton(
     url,
     { grant_type: 'client_credentials', client_id: env.NOTIFUSE_E2E_CLIENT_ID!, client_secret: env.NOTIFUSE_E2E_CLIENT_SECRET! },
-    fetchImpl
+    fetchImpl,
+    attendre
   )
   const app = await demanderJeton(
     url,
@@ -128,7 +155,8 @@ export async function jetonService(
       subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
       audience: env.HUB_JETON_AUDIENCE || 'notifuse',
     },
-    fetchImpl
+    fetchImpl,
+    attendre
   )
   jetonCache = { jwt: app.access_token, expire: now() + (Number(app.expires_in) || 900) * 1000 }
   return jetonCache.jwt

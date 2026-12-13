@@ -34,15 +34,15 @@ import * as http from 'http';
 import { hubId } from '../hub-id';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 // MOCK_WEBHOOK_RECEIVER_URL : URL HTTP que le test va ecouter (e.g. http://localhost:9876).
 // Doit etre passee a Notifuse au boot via HUB_WEBHOOK_URL = ${MOCK_WEBHOOK_RECEIVER_URL}/webhook.
 const MOCK_WEBHOOK_RECEIVER_URL = process.env.MOCK_WEBHOOK_RECEIVER_URL;
 // Secret HMAC partage avec Notifuse pour valider la signature reception.
 const MOCK_WEBHOOK_SECRET = process.env.MOCK_WEBHOOK_SECRET ?? '';
 
-if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-  throw new Error('NOTIFUSE_URL and HUB_API_SECRET env vars required');
+if (!NOTIFUSE_URL || !(HUB_API_SECRET || process.env.NOTIFUSE_E2E_CLIENT_ID)) {
+  throw new Error('NOTIFUSE_URL et HUB_API_SECRET (ou NOTIFUSE_E2E_CLIENT_ID/_SECRET, jeton de service) requis');
 }
 
 const hub = hubClient(NOTIFUSE_URL, HUB_API_SECRET);

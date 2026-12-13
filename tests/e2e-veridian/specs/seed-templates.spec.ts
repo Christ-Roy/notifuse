@@ -34,10 +34,10 @@ import { hubClient } from '../hub-signature';
 import { hubId } from '../hub-id';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 
-if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-  throw new Error('NOTIFUSE_URL and HUB_API_SECRET env vars required');
+if (!NOTIFUSE_URL || !(HUB_API_SECRET || process.env.NOTIFUSE_E2E_CLIENT_ID)) {
+  throw new Error('NOTIFUSE_URL et HUB_API_SECRET (ou NOTIFUSE_E2E_CLIENT_ID/_SECRET, jeton de service) requis');
 }
 
 // ID + nom canoniques cote service (cf. veridian_seed_templates.go)

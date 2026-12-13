@@ -25,7 +25,7 @@ import { hubClient } from '../hub-signature';
 import { hubId } from '../hub-id';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 // Manipulation DB pour forcer last_hub_sync_at. 2 modes supportés :
 //  - STAGING_DB_PSQL_URL    : URL postgres directe (psql "url" -c ...)
 //  - STAGING_DB_CONTAINER   : nom du container postgres → exécution via
@@ -37,8 +37,8 @@ const HUB_API_SECRET = process.env.HUB_API_SECRET!;
 const STAGING_DB_PSQL_URL = process.env.STAGING_DB_PSQL_URL;
 const STAGING_DB_CONTAINER = process.env.STAGING_DB_CONTAINER;
 
-if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-  throw new Error('NOTIFUSE_URL and HUB_API_SECRET env vars required');
+if (!NOTIFUSE_URL || !(HUB_API_SECRET || process.env.NOTIFUSE_E2E_CLIENT_ID)) {
+  throw new Error('NOTIFUSE_URL et HUB_API_SECRET (ou NOTIFUSE_E2E_CLIENT_ID/_SECRET, jeton de service) requis');
 }
 
 // Portabilité (ticket 2026-05-24-hub-sync-resilience-specs-portable.md) :

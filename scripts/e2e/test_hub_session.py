@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hub_session as hs  # noqa: E402
 
 SECRET, JETON, JWT = "secret-de-test", "jeton-d-invitation", "eyJhbGciOiJFUzI1NiJ9.corps-de-test.signature"
+CLIENT_ID, CLIENT_SECRET, JWT_SERVICE = "client-e2e", "secret-client-e2e", "jwt-du-compte-de-service"
 
 
 class Faux:
@@ -20,6 +21,7 @@ class Faux:
     exige_compte_mail = False  # vrai pour main() : le parcours complet provisionne d'abord l'espace Mail
     mdp = None
     supprimes = []
+    auth_mail = []  # en-tête d'authentification vu par le faux Mail : « hmac » ou « bearer »
 
 
 def serveur(handler):
@@ -57,6 +59,14 @@ class FauxHub(Base):
         if self.path == "/api/admin/users/create":
             ok = self.headers.get("x-admin-secret") == SECRET
             return self.rendre(200 if ok else 401, {"supabase_user_id": "uuid-hub-1"})
+        if self.path == "/api/oauth/token":
+            f = dict(p.split("=", 1) for p in corps.split("&"))
+            if f.get("grant_type") == "client_credentials":
+                ok = f.get("client_id") == CLIENT_ID and f.get("client_secret") == CLIENT_SECRET
+                return self.rendre(200 if ok else 401, {"access_token": "mcps_test"} if ok else {"error": "invalid_client"})
+            if f.get("subject_token") == "mcps_test" and f.get("audience") == "notifuse":
+                return self.rendre(200, {"access_token": JWT_SERVICE, "expires_in": 900})
+            return self.rendre(400, {"error": "invalid_grant"})
         if self.path == "/api/admin/onboarding/invite":
             return self.rendre(200, {"invite_url": f"https://hub.test/onboard/{JETON}"})
         if self.path == f"/api/onboarding/{JETON}/activate":
@@ -92,7 +102,11 @@ class FauxMail(Base):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         corps = json.loads(self.rfile.read(n) or b"{}")
-        if not self.headers.get("X-Veridian-Hub-Signature"):
+        if self.headers.get("Authorization") == f"Bearer {JWT_SERVICE}":
+            Faux.auth_mail.append("bearer")
+        elif self.headers.get("X-Veridian-Hub-Signature"):
+            Faux.auth_mail.append("hmac")
+        else:
             return self.rendre(401, '{"error":"signature"}')
         if self.path == "/api/tenants/provision":
             FauxMail.provisions.append(corps.get("tenant_id"))
@@ -201,6 +215,37 @@ class Cas(unittest.TestCase):
         finally:
             del os.environ["ADMIN_SECRET_STAGING"]
             del os.environ["HUB_API_SECRET_STAGING"]
+            Faux.exige_compte_mail = False
+
+
+class CasJetonDeService(Cas):
+    """La CI n'a plus le secret HMAC : provision et retrait de l'espace Mail passent par le jeton du compte de service."""
+
+    def test_main_au_jeton_de_service(self):
+        os.environ["ADMIN_SECRET_STAGING"] = SECRET
+        os.environ.pop("HUB_API_SECRET_STAGING", None)
+        os.environ["NOTIFUSE_E2E_CLIENT_ID"], os.environ["NOTIFUSE_E2E_CLIENT_SECRET"] = CLIENT_ID, CLIENT_SECRET
+        Faux.exige_compte_mail, Faux.auth_mail = True, []
+        try:
+            self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 0)
+            self.assertEqual(Faux.auth_mail, ["bearer", "bearer"], "provision puis retrait, au jeton, jamais en HMAC")
+            self.assertEqual(FauxMail.provisions, [])
+            os.environ["NOTIFUSE_E2E_CLIENT_SECRET"] = "mauvais"
+            self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 2, "compte de service refusé : non abouti, nommé")
+        finally:
+            for k in ("ADMIN_SECRET_STAGING", "NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET"):
+                os.environ.pop(k, None)
+            Faux.exige_compte_mail = False
+
+    def test_sans_aucune_authentification_mail_donne_2(self):
+        os.environ["ADMIN_SECRET_STAGING"] = SECRET
+        for k in ("HUB_API_SECRET_STAGING", "NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET"):
+            os.environ.pop(k, None)
+        Faux.exige_compte_mail = True
+        try:
+            self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 2)
+        finally:
+            os.environ.pop("ADMIN_SECRET_STAGING", None)
             Faux.exige_compte_mail = False
 
 

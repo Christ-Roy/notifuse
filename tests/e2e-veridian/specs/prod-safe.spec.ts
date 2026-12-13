@@ -191,4 +191,13 @@ test.describe('Prod-safe compte de service du Hub (jeton, lecture seule)', () =>
     const r = await appel('/api/veridian/admin/tenants?prefix=zzzz', jwt.slice(0, -1) + fin);
     expect(r.status).toBe(401);
   });
+
+  test('@prod-safe jeton de service refusé sur issue-magic-link (401, signature du Hub seule)', async () => {
+    const r = await fetch(`${NOTIFUSE_URL}/api/sso/issue-magic-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await jetonService()}`, 'User-Agent': JETON_USER_AGENT },
+      body: JSON.stringify({ email: 'jamais@prodsafe.test' }),
+    });
+    expect(r.status).toBe(401);
+  });
 });

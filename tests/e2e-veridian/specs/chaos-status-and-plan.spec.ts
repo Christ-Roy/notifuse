@@ -5,7 +5,7 @@ import { hubClient } from '../hub-signature';
 import { hubId } from '../hub-id';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 
 const hub = hubClient(NOTIFUSE_URL, HUB_API_SECRET);
 const hmacFetch = hub.hmacFetch;

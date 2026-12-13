@@ -31,13 +31,18 @@ import { hubClient, signHubV2 } from '../hub-signature';
 import { hubId } from '../hub-id';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 
-if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-  throw new Error('NOTIFUSE_URL and HUB_API_SECRET env vars required');
+if (!NOTIFUSE_URL || !(HUB_API_SECRET || process.env.NOTIFUSE_E2E_CLIENT_ID)) {
+  throw new Error('NOTIFUSE_URL et HUB_API_SECRET (ou NOTIFUSE_E2E_CLIENT_ID/_SECRET, jeton de service) requis');
 }
 
 const hub = hubClient(NOTIFUSE_URL, HUB_API_SECRET);
+
+// issue-magic-link n'admet QUE la signature du Hub (un jeton y forgeait un emprunt, fiche 108). Sans le vrai secret
+// (CI au jeton de service depuis le 13/12/2026), ce fichier se saute : la route est couverte par les tests Go du handler
+// (veridian_sso_handler_test.go) et par l'e2e du Hub, qui la signe ; le refus d'un jeton est prouvé dans prod-safe.
+test.skip(!HUB_API_SECRET, 'issue-magic-link : signature réelle du Hub requise, secret absent (CI au jeton de service)');
 const hmacFetch = hub.hmacFetch;
 
 // Coupure du rebond (CONTRAT-HUB §6bis.8.3, 12/12/2026) : Mail est en OIDC, la route ne sert plus que l'emprunt. Les

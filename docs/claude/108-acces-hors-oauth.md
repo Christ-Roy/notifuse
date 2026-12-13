@@ -105,6 +105,12 @@ Leur remplaçant est le jeton du Hub (`token-exchange` servi par le Hub depuis l
   adverses (`secret`, `timestamp`, `v1`) signent toujours en HMAC. `prod-safe.spec.ts` prouve admin 200, données 403, jeton
   altéré 401. `NOTIFUSE_HUB_API_SECRET_PROD` retiré de GitHub le 13/12 après l'e2e prod vert sur ce chemin (run 49171388511,
   26 tests). En prod, Playwright ne charge que les specs @prod-safe (`prod-safe-fichiers.ts`) ; collecte contrôlée au pre-push.
+- **Staging sans secret HMAC (14/12)** : compte « e2e staging de Mail » (`11357ec7…`) du Hub de STAGING (iss et JWKS de
+  staging, `HUB_OAUTH_TOKEN_URL`), secrets GitHub `NOTIFUSE_E2E_STAGING_CLIENT_*`. Suite Playwright, e2e console, nettoyage
+  post-déploiement et `scripts/e2e/hub_session.py` au jeton (`scripts/e2e/jeton_service.py`, réessai Sablier : le Hub et le
+  Mail de staging dorment, premier appel en 307). `sso-issue-magic-link.spec.ts` se saute sans le vrai secret (route à
+  signature du Hub seule : tests Go et e2e du Hub ; refus d'un jeton prouvé dans prod-safe). Le nettoyage signait en v1,
+  refusée depuis le 29/11 : 401 muets pendant deux semaines, il rougit maintenant sur tout code autre que 200.
 - **Piège payé** : choisir le secret dans le gabarit Nomad avec des variables imbriquées l'a rendu VIDE en prod (d4f68c3d2, annulé
   par l'e2e prod). Le choix vit dans le code ; le gabarit ne pose que des clés, motif simple.
 

@@ -67,8 +67,10 @@ jobs:
       NOTIFUSE_URL: https://notifuse.staging.veridian.site
       TARGET_SHA: ${{ github.sha }}
       PLAYWRIGHT_DISABLE_VIDEO: '1'
-      # Le secret partagé entre veridian-ci.yml jobs et ce workflow.
-      HUB_API_SECRET: ${{ secrets.NOTIFUSE_HUB_API_SECRET_STAGING }}
+      # 13/12/2026 : jeton du compte de service « e2e staging de Mail » du Hub de staging, plus de secret HMAC.
+      NOTIFUSE_E2E_CLIENT_ID: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_ID }}
+      NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_SECRET }}
+      HUB_OAUTH_TOKEN_URL: https://hub.staging.veridian.site/api/oauth/token
     steps:
       - uses: actions/checkout@v4
         with:

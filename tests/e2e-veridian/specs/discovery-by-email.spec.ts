@@ -11,14 +11,14 @@
 // Conventions Lot N : tids `tst`, afterEach cleanup, tag @regression.
 
 import { test, expect } from '@playwright/test';
-import { hubClient, signHubV2 } from '../hub-signature';
+import { hubClient, signHubV2, hubAuthHeaders } from '../hub-signature';
 import { hubId } from '../hub-id';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 
-if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-  throw new Error('NOTIFUSE_URL and HUB_API_SECRET env vars required');
+if (!NOTIFUSE_URL || !(HUB_API_SECRET || process.env.NOTIFUSE_E2E_CLIENT_ID)) {
+  throw new Error('NOTIFUSE_URL et HUB_API_SECRET (ou NOTIFUSE_E2E_CLIENT_ID/_SECRET, jeton de service) requis');
 }
 
 const hub = hubClient(NOTIFUSE_URL, HUB_API_SECRET);
@@ -220,7 +220,7 @@ test.describe('@regression discovery-by-email — GET /api/users/by-email (Hub r
     const r = await fetch(`${NOTIFUSE_URL}/api/users/by-email`, {
       method: 'GET',
       headers: {
-        ...signHubV2(HUB_API_SECRET, 'GET', `${NOTIFUSE_URL}/api/users/by-email`, ''),
+        ...(await hubAuthHeaders(HUB_API_SECRET, 'GET', `${NOTIFUSE_URL}/api/users/by-email`, '')),
       },
     });
     const raw = await r.text();

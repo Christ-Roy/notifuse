@@ -105,3 +105,26 @@ test('hors mode jeton, les en-têtes restent la signature v2', async () => {
     if (garde !== undefined) process.env.NOTIFUSE_E2E_CLIENT_ID = garde
   }
 })
+
+test('jeton : le Hub endormi (Sablier) redirige au premier appel, le réessai passe', async () => {
+  oublierJeton()
+  const j = []
+  const sain = fauxHub(j)
+  let premier = true
+  const hub = async (url, init) => {
+    if (premier) { premier = false; return new Response('', { status: 307, headers: { Location: url } }) }
+    return sain(url, init)
+  }
+  const pauses = []
+  const jwt = await jetonService(ENV, hub, () => 0, async (ms) => { pauses.push(ms) })
+  assert.ok(jwt.startsWith('jwt'))
+  assert.equal(pauses.length, 1, 'une seule pause avant le second essai')
+})
+
+test('jeton : Hub muet à chaque essai = non abouti, après le nombre d\'essais prévu', async () => {
+  oublierJeton()
+  let appels = 0
+  const hub = async () => { appels++; return new Response('<html>attente</html>', { status: 200 }) }
+  await assert.rejects(jetonService(ENV, hub, () => 0, async () => {}), /non abouti après 4 essais/)
+  assert.equal(appels, 4)
+})
