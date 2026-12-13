@@ -103,7 +103,8 @@ Leur remplaçant est le jeton du Hub (`token-exchange` servi par le Hub depuis l
   `tests/e2e-veridian/hub-signature.ts` passe en mode jeton dès que `NOTIFUSE_E2E_CLIENT_ID/_SECRET` sont posés (client_credentials
   → échange RFC 8693 `audience=notifuse` → JWT 15 min en cache, User-Agent nommé, Cloudflare refuse les anonymes). Les surcharges
   adverses (`secret`, `timestamp`, `v1`) signent toujours en HMAC. `prod-safe.spec.ts` prouve admin 200, données 403, jeton
-  altéré 401. `NOTIFUSE_HUB_API_SECRET_PROD` sort de GitHub dès le premier e2e prod vert sur ce chemin.
+  altéré 401. `NOTIFUSE_HUB_API_SECRET_PROD` retiré de GitHub le 13/12 après l'e2e prod vert sur ce chemin (run 49171388511,
+  26 tests). En prod, Playwright ne charge que les specs @prod-safe (`prod-safe-fichiers.ts`) ; collecte contrôlée au pre-push.
 - **Piège payé** : choisir le secret dans le gabarit Nomad avec des variables imbriquées l'a rendu VIDE en prod (d4f68c3d2, annulé
   par l'e2e prod). Le choix vit dans le code ; le gabarit ne pose que des clés, motif simple.
 
