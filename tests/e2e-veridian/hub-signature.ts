@@ -73,7 +73,76 @@ export interface HubFetchOptions {
   v1?: boolean
 }
 
-/** Appel signé v2 (signé à neuf à chaque appel). `url` complète. */
+// === Jeton du compte de service du Hub (13/12/2026, fiche 108) ===
+// L'e2e prod et le monitoring synthétique n'ont plus le secret HMAC : ils s'authentifient comme le compte de
+// service plateforme « e2e prod de Mail » (client_credentials → jeton mcps_ → échange RFC 8693 audience=notifuse
+// → JWT d'app de 15 min, en Bearer). AdminOrHMAC l'admet sur les routes d'administration ; le Mux le refuse (403)
+// sur les routes de données. Mode actif dès que NOTIFUSE_E2E_CLIENT_ID et NOTIFUSE_E2E_CLIENT_SECRET sont posés.
+const JETON_TOKEN_URL = 'https://app.veridian.site/api/oauth/token'
+// Cloudflare refuse les clients sans nom (403 1010) : un User-Agent nommé, toujours.
+export const JETON_USER_AGENT = 'veridian-e2e-prod-mail/1.0'
+const JETON_MARGE_MS = 120_000
+let jetonCache: { jwt: string; expire: number } | null = null
+
+/** Vrai si l'e2e doit parler en jeton de service plutôt qu'en signature HMAC. */
+export function modeJeton(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.NOTIFUSE_E2E_CLIENT_ID && env.NOTIFUSE_E2E_CLIENT_SECRET)
+}
+
+/** Oublie le jeton en cache (tests). */
+export function oublierJeton(): void {
+  jetonCache = null
+}
+
+async function demanderJeton(url: string, form: Record<string, string>, fetchImpl: typeof fetch): Promise<any> {
+  const r = await fetchImpl(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': JETON_USER_AGENT },
+    body: new URLSearchParams(form).toString(),
+  })
+  const texte = await r.text()
+  if (!r.ok) throw new Error(`jeton de service : ${form.grant_type} refusé par le Hub (HTTP ${r.status}) ${texte.slice(0, 160)}`)
+  const j = JSON.parse(texte)
+  if (!j.access_token) throw new Error(`jeton de service : ${form.grant_type} sans access_token`)
+  return j
+}
+
+/** JWT d'app du compte de service, en cache jusqu'à 2 min de son expiration (un run dépasse parfois 15 min). */
+export async function jetonService(
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = fetch,
+  now: () => number = Date.now
+): Promise<string> {
+  if (jetonCache && jetonCache.expire - now() > JETON_MARGE_MS) return jetonCache.jwt
+  const url = env.HUB_OAUTH_TOKEN_URL || JETON_TOKEN_URL
+  const cc = await demanderJeton(
+    url,
+    { grant_type: 'client_credentials', client_id: env.NOTIFUSE_E2E_CLIENT_ID!, client_secret: env.NOTIFUSE_E2E_CLIENT_SECRET! },
+    fetchImpl
+  )
+  const app = await demanderJeton(
+    url,
+    {
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      subject_token: cc.access_token,
+      subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+      audience: env.HUB_JETON_AUDIENCE || 'notifuse',
+    },
+    fetchImpl
+  )
+  jetonCache = { jwt: app.access_token, expire: now() + (Number(app.expires_in) || 900) * 1000 }
+  return jetonCache.jwt
+}
+
+/** En-têtes d'authentification d'un appel du Hub : Bearer du compte de service en mode jeton, signature v2 sinon. */
+export async function hubAuthHeaders(hubSecret: string, method: string, url: string, body: string = ''): Promise<HubHeaders> {
+  if (modeJeton()) return { Authorization: `Bearer ${await jetonService()}`, 'User-Agent': JETON_USER_AGENT }
+  return signHubV2(hubSecret, method, url, body)
+}
+
+/** Appel du Hub (`url` complète). Mode jeton : Bearer du compte de service. Sinon signature v2, signée à neuf à
+ *  chaque appel. Les surcharges adverses (`secret`, `timestamp`, `v1`) signent toujours en HMAC, jeton ou pas :
+ *  elles prouvent qu'une signature fausse est refusée. */
 export async function hubFetch(
   baseUrl: string,
   hubSecret: string,
@@ -83,18 +152,24 @@ export async function hubFetch(
 ): Promise<Response> {
   const raw = opts.body == null ? '' : typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body)
   const url = `${baseUrl}${path}`
-  const secret = opts.secret ?? hubSecret
-  const sigHeaders = opts.v1
-    ? signHubV1(secret, raw, { timestamp: opts.timestamp })
-    : signHubV2(secret, method, url, raw, { timestamp: opts.timestamp })
+  const adverse = opts.secret !== undefined || opts.timestamp !== undefined || opts.v1 === true
+  let auth: HubHeaders
+  if (!adverse) {
+    auth = await hubAuthHeaders(hubSecret, method, url, raw)
+  } else {
+    const secret = opts.secret ?? hubSecret ?? ''
+    auth = opts.v1
+      ? signHubV1(secret, raw, { timestamp: opts.timestamp })
+      : signHubV2(secret, method, url, raw, { timestamp: opts.timestamp })
+  }
   return fetch(url, {
     method,
-    headers: { 'Content-Type': 'application/json', ...sigHeaders, ...(opts.headers ?? {}) },
+    headers: { 'Content-Type': 'application/json', ...auth, ...(opts.headers ?? {}) },
     body: raw || undefined,
   })
 }
 
-/** Client lié à (baseUrl, secret) : `hmacFetch(path, method, body?, extraHeaders?)`, v2. */
+/** Client lié à (baseUrl, secret) : `hmacFetch(path, method, body?, extraHeaders?)`. Secret vide en mode jeton. */
 export function hubClient(baseUrl: string, hubSecret: string) {
   return {
     hmacFetch: (path: string, method: string, body: object | string | null = null, headers: Record<string, string> = {}) =>

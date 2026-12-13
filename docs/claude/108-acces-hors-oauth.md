@@ -98,6 +98,12 @@ Leur remplaçant est le jeton du Hub (`token-exchange` servi par le Hub depuis l
 - **Rotation du secret Hub ↔ Mail** : a (neuf généré en mémoire, écrit dans les deux Variables, empreintes égales), b (Hub signe au
   neuf), c (Mail : `HUB_API_SECRET_COURANT` au chemin de la tâche, préféré par `config.veridianHubAPISecret`), ancien vu en 401 le
   12/12 à 11:22. d (retrait de `_SECOND`, super-clé hors de `~/credentials`) : au Hub.
+- **E2E prod et monitoring synthétique sans secret HMAC (13/12)** : compte de service plateforme « e2e prod de Mail »
+  (`4a02acbc…`, secrets GitHub `NOTIFUSE_E2E_PROD_CLIENT_ID/_SECRET`, coffre `NOTIFUSE_E2E_PROD_CLIENT_*`) ;
+  `tests/e2e-veridian/hub-signature.ts` passe en mode jeton dès que `NOTIFUSE_E2E_CLIENT_ID/_SECRET` sont posés (client_credentials
+  → échange RFC 8693 `audience=notifuse` → JWT 15 min en cache, User-Agent nommé, Cloudflare refuse les anonymes). Les surcharges
+  adverses (`secret`, `timestamp`, `v1`) signent toujours en HMAC. `prod-safe.spec.ts` prouve admin 200, données 403, jeton
+  altéré 401. `NOTIFUSE_HUB_API_SECRET_PROD` sort de GitHub dès le premier e2e prod vert sur ce chemin.
 - **Piège payé** : choisir le secret dans le gabarit Nomad avec des variables imbriquées l'a rendu VIDE en prod (d4f68c3d2, annulé
   par l'e2e prod). Le choix vit dans le code ; le gabarit ne pose que des clés, motif simple.
 

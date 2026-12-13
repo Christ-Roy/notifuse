@@ -1,4 +1,4 @@
-import { signHubV2 } from './hub-signature'
+import { hubAuthHeaders, modeJeton } from './hub-signature'
 import { prodResidueTeardown } from './prod-residue'
 
 // globalTeardown Playwright — filet de sécurité anti-accumulation de bases de test.
@@ -17,9 +17,9 @@ async function globalTeardown() {
   // Prod : aucun tenant ne doit rester du run (fiche 64). Ne casse jamais le run.
   await prodResidueTeardown().catch((e) => console.log(`[prod-residue] échec ignoré : ${(e as Error).message}`))
   const NOTIFUSE_URL = process.env.NOTIFUSE_URL
-  const HUB_API_SECRET = process.env.HUB_API_SECRET
-  if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-    console.log('[global-teardown] NOTIFUSE_URL/HUB_API_SECRET absents → skip GC')
+  const HUB_API_SECRET = process.env.HUB_API_SECRET ?? ''
+  if (!NOTIFUSE_URL || (!HUB_API_SECRET && !modeJeton())) {
+    console.log('[global-teardown] NOTIFUSE_URL ou authentification (HUB_API_SECRET, jeton de service) absents → skip GC')
     return
   }
   try {
@@ -30,7 +30,7 @@ async function globalTeardown() {
       headers: {
         'Content-Type': 'application/json',
         'x-veridian-app': 'notifuse',
-        ...signHubV2(HUB_API_SECRET, 'POST', gcUrl, body),
+        ...(await hubAuthHeaders(HUB_API_SECRET, 'POST', gcUrl, body)),
       },
       body,
     })

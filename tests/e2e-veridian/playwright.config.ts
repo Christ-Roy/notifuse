@@ -1,10 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
+import { fichiersProdSafe } from './prod-safe-fichiers';
+
+// Prod : seulement les fichiers qui portent un test @prod-safe (les autres exigent HUB_API_SECRET au chargement,
+// que la prod n'a plus). Liste lue dans les fichiers, cf. prod-safe-fichiers.ts.
+const testMatchProd =
+  process.env.E2E_PROD_MODE === '1' ? fichiersProdSafe(`${__dirname}/specs`).map((f) => `**/${f}`) : undefined;
 
 const chromeExecutablePath = process.env.PLAYWRIGHT_CHROME_EXECUTABLE_PATH;
 const disableVideo = process.env.PLAYWRIGHT_DISABLE_VIDEO === '1';
 
 export default defineConfig({
   testDir: './specs',
+  ...(testMatchProd ? { testMatch: testMatchProd } : {}),
   // Filet anti-accumulation : GC des bases de test orphelines en fin de run
   // (un test crashé saute son afterAll → tenant+base restent → pool DB sature →
   // chaos-provisioning/anti-regression flakent). Best-effort, staging-only.

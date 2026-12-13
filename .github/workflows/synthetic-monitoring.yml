@@ -49,7 +49,9 @@ jobs:
     env:
       NOTIFUSE_URL: ${{ inputs.force_target_url != '' && inputs.force_target_url || 'https://notifuse.app.veridian.site' }}
       HUB_URL: https://app.veridian.site
-      HUB_API_SECRET: ${{ secrets.NOTIFUSE_HUB_API_SECRET_PROD }}
+      # 13/12/2026 : jeton du compte de service « e2e prod de Mail » du Hub, plus de secret HMAC (hub-signature.ts).
+      NOTIFUSE_E2E_CLIENT_ID: ${{ secrets.NOTIFUSE_E2E_PROD_CLIENT_ID }}
+      NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_PROD_CLIENT_SECRET }}
       E2E_PROD_MODE: '1'
     steps:
       - uses: actions/checkout@v4

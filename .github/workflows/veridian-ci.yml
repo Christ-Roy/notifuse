@@ -1120,7 +1120,9 @@ jobs:
         run: |
           cd tests/e2e-veridian
           npx tsc --noEmit -p .
-          node --experimental-strip-types --test hub-signature.test.mjs prod-residue.test.mjs
+          node --experimental-strip-types --test hub-signature.test.mjs prod-residue.test.mjs prod-safe-fichiers.test.mjs
+          # Collecte @prod-safe en mode prod (jeton de service, sans HUB_API_SECRET) : au moins un test, sinon rouge.
+          E2E_PROD_MODE=1 NOTIFUSE_URL=https://collecte.invalid NOTIFUSE_E2E_CLIENT_ID=x NOTIFUSE_E2E_CLIENT_SECRET=y npx playwright test --project=chromium --grep @prod-safe --list 2>&1 | tail -3 | grep -E "Total: [1-9][0-9]* tests"
       - name: Run e2e
         run: |
           cd tests/e2e-veridian
@@ -1391,7 +1393,10 @@ jobs:
       PLAYWRIGHT_CHROME_EXECUTABLE_PATH: /usr/bin/google-chrome
       PLAYWRIGHT_DISABLE_VIDEO: '1'
       # HUB_URL retiré 2026-06-13 (cf. job e2e-staging) : aucune spec ne le lit.
-      HUB_API_SECRET: ${{ secrets.NOTIFUSE_HUB_API_SECRET_PROD }}
+      # 13/12/2026 : plus de secret HMAC en CI. Compte de service plateforme « e2e prod de Mail » du Hub
+      # (client_credentials → échange RFC 8693 audience=notifuse → Bearer, tests/e2e-veridian/hub-signature.ts).
+      NOTIFUSE_E2E_CLIENT_ID: ${{ secrets.NOTIFUSE_E2E_PROD_CLIENT_ID }}
+      NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_PROD_CLIENT_SECRET }}
       E2E_PROD_MODE: '1'
     steps:
       - uses: actions/checkout@v4

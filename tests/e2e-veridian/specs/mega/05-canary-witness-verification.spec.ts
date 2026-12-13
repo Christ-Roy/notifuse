@@ -24,13 +24,14 @@
 // le job e2e-prod apres chaque promote (cf canary-witness.spec.ts entete).
 
 import { test, expect } from '@playwright/test';
-import { hubClient } from '../../hub-signature';
+import { hubClient, modeJeton } from '../../hub-signature';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+// Prod (13/12/2026) : plus de secret HMAC, le jeton du compte de service du Hub (modeJeton, hub-signature.ts).
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 
-if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-  throw new Error('NOTIFUSE_URL and HUB_API_SECRET env vars required');
+if (!NOTIFUSE_URL || (!HUB_API_SECRET && !modeJeton())) {
+  throw new Error('NOTIFUSE_URL et HUB_API_SECRET (ou NOTIFUSE_E2E_CLIENT_ID/_SECRET, jeton de service) requis');
 }
 
 const hub = hubClient(NOTIFUSE_URL, HUB_API_SECRET);

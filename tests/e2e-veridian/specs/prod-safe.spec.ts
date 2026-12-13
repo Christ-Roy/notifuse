@@ -13,13 +13,14 @@
 
 import { test, expect } from '@playwright/test';
 import * as crypto from 'crypto';
-import { hubClient, signHubV2 } from '../hub-signature';
+import { hubClient, signHubV2, modeJeton, jetonService, JETON_USER_AGENT } from '../hub-signature';
 
 const NOTIFUSE_URL = process.env.NOTIFUSE_URL!;
-const HUB_API_SECRET = process.env.HUB_API_SECRET!;
+// Prod (13/12/2026) : plus de secret HMAC, le jeton du compte de service du Hub (modeJeton, hub-signature.ts).
+const HUB_API_SECRET = process.env.HUB_API_SECRET ?? '';
 
-if (!NOTIFUSE_URL || !HUB_API_SECRET) {
-  throw new Error('NOTIFUSE_URL and HUB_API_SECRET env vars required');
+if (!NOTIFUSE_URL || (!HUB_API_SECRET && !modeJeton())) {
+  throw new Error('NOTIFUSE_URL et HUB_API_SECRET (ou NOTIFUSE_E2E_CLIENT_ID/_SECRET, jeton de service) requis');
 }
 
 const hub = hubClient(NOTIFUSE_URL, HUB_API_SECRET);
@@ -160,6 +161,34 @@ test.describe('Prod-safe route status mountée', () => {
     // le test qui expect 404 avec HMAC valide fail en 401).
     const r = await fetch(`${NOTIFUSE_URL}/api/tenants/prodsafedoesnotexist123/status`);
     expect(r.status).not.toBe(404);
+    expect(r.status).toBe(401);
+  });
+});
+
+// Compte de service du Hub (13/12/2026, fiche 108) : l'e2e prod n'a plus le secret HMAC. Ces trois cas prouvent le
+// chemin qui le remplace, et sa borne : admis sur l'administration, refusé sur les données, refusé s'il est altéré.
+// Les tests HMAC adverses ci-dessus signent alors avec un secret vide : ils prouvent qu'une signature qui n'est pas
+// celle du Hub est refusée (le rejeu et l'altération avec le VRAI secret restent prouvés par les tests Go du middleware).
+test.describe('Prod-safe compte de service du Hub (jeton, lecture seule)', () => {
+  test.skip(!modeJeton(), 'mode jeton absent (NOTIFUSE_E2E_CLIENT_ID/_SECRET non posés)');
+
+  const appel = (path: string, jwt: string) =>
+    fetch(`${NOTIFUSE_URL}${path}`, { headers: { Authorization: `Bearer ${jwt}`, 'User-Agent': JETON_USER_AGENT } });
+
+  test('@prod-safe jeton de service : route d\'administration admise (200)', async () => {
+    const r = await appel('/api/veridian/admin/tenants?prefix=zzzz', await jetonService());
+    expect(r.status, await r.text()).toBe(200);
+  });
+
+  test('@prod-safe jeton de service : route de données refusée (403)', async () => {
+    const r = await appel('/api/contacts.list?workspace_id=canaryfree', await jetonService());
+    expect(r.status).toBe(403);
+  });
+
+  test('@prod-safe jeton de service altéré → 401', async () => {
+    const jwt = await jetonService();
+    const fin = jwt.slice(-1) === 'A' ? 'B' : 'A';
+    const r = await appel('/api/veridian/admin/tenants?prefix=zzzz', jwt.slice(0, -1) + fin);
     expect(r.status).toBe(401);
   });
 });

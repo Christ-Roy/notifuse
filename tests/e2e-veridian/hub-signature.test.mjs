@@ -41,3 +41,67 @@ test('même requête signée 500 fois dans la même milliseconde : toutes les si
   for (let i = 0; i < 500; i++) sigs.add(signHubV2('s', 'POST', 'https://h/api/tenants/provision', '{"a":1}')['X-Veridian-Hub-Signature'])
   assert.equal(sigs.size, 500)
 })
+
+// === Mode jeton du compte de service (13/12/2026) ===
+import { modeJeton, jetonService, oublierJeton, hubAuthHeaders, JETON_USER_AGENT } from './hub-signature.ts'
+
+function fauxHub(journal, { expiresIn = 900, refus = 0 } = {}) {
+  return async (url, init) => {
+    const form = Object.fromEntries(new URLSearchParams(init.body))
+    journal.push({ url, ua: init.headers['User-Agent'], ...form })
+    if (refus) return new Response('{"error":"invalid_client"}', { status: refus })
+    const jeton = form.grant_type === 'client_credentials' ? 'mcps_x' : `jwt${journal.length}`
+    return new Response(JSON.stringify({ access_token: jeton, expires_in: expiresIn }), { status: 200 })
+  }
+}
+const ENV = { NOTIFUSE_E2E_CLIENT_ID: 'id', NOTIFUSE_E2E_CLIENT_SECRET: 'motdetest' }
+
+test('mode jeton : actif seulement avec les deux identifiants', () => {
+  assert.equal(modeJeton({}), false)
+  assert.equal(modeJeton({ NOTIFUSE_E2E_CLIENT_ID: 'id' }), false)
+  assert.equal(modeJeton(ENV), true)
+})
+
+test('jeton : client_credentials puis échange RFC 8693 vers notifuse, User-Agent nommé', async () => {
+  oublierJeton()
+  const j = []
+  const jwt = await jetonService(ENV, fauxHub(j), () => 0)
+  assert.equal(jwt, 'jwt2')
+  assert.equal(j[0].grant_type, 'client_credentials')
+  assert.equal(j[0].client_secret, 'motdetest')
+  assert.equal(j[1].grant_type, 'urn:ietf:params:oauth:grant-type:token-exchange')
+  assert.equal(j[1].subject_token, 'mcps_x')
+  assert.equal(j[1].audience, 'notifuse')
+  assert.ok(j.every((x) => x.ua === JETON_USER_AGENT && x.url === 'https://app.veridian.site/api/oauth/token'))
+})
+
+test('jeton : en cache tant qu\'il reste plus de 2 min, redemandé ensuite', async () => {
+  oublierJeton()
+  const j = []
+  const hub = fauxHub(j)
+  await jetonService(ENV, hub, () => 0)
+  await jetonService(ENV, hub, () => 700_000)
+  assert.equal(j.length, 2, 'à 11 min 40, le jeton de 15 min sert encore')
+  await jetonService(ENV, hub, () => 800_000)
+  assert.equal(j.length, 4, 'à moins de 2 min de la fin, un jeton neuf')
+})
+
+test('jeton : un refus du Hub casse avec son code, sans rien mettre en cache', async () => {
+  oublierJeton()
+  await assert.rejects(jetonService(ENV, fauxHub([], { refus: 401 }), () => 0), /client_credentials refusé par le Hub \(HTTP 401\)/)
+  const j = []
+  await jetonService(ENV, fauxHub(j), () => 0)
+  assert.equal(j.length, 2)
+})
+
+test('hors mode jeton, les en-têtes restent la signature v2', async () => {
+  const garde = process.env.NOTIFUSE_E2E_CLIENT_ID
+  delete process.env.NOTIFUSE_E2E_CLIENT_ID
+  try {
+    const h = await hubAuthHeaders('s', 'GET', 'https://h/x')
+    assert.equal(h['X-Veridian-Sig-Version'], '2')
+    assert.equal(h.Authorization, undefined)
+  } finally {
+    if (garde !== undefined) process.env.NOTIFUSE_E2E_CLIENT_ID = garde
+  }
+})

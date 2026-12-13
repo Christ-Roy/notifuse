@@ -1,4 +1,4 @@
-import { signHubV2 } from './hub-signature.ts'
+import { hubAuthHeaders, modeJeton } from './hub-signature.ts'
 
 // Garde « aucun jetable laissé en prod » (fiche 64, 11/10/2026).
 //
@@ -16,15 +16,16 @@ import { signHubV2 } from './hub-signature.ts'
 
 export const TEST_TENANT_MOTIF = /^(e2e|test|abuse|rot|fixchk|capcheck|nomtest|agenttest|clitest|ws\d)/i
 
-function sign(secret: string, method: string, url: string, body: string) {
-  return { 'Content-Type': 'application/json', 'x-veridian-app': 'notifuse', ...signHubV2(secret, method, url, body) }
+// Signature HMAC, ou jeton du compte de service du Hub en mode jeton (prod, 13/12/2026).
+async function sign(secret: string, method: string, url: string, body: string) {
+  return { 'Content-Type': 'application/json', 'x-veridian-app': 'notifuse', ...(await hubAuthHeaders(secret, method, url, body)) }
 }
 
 /** Identifiants des tenants gérés, ou null si la mesure n'a pas abouti. */
 export async function listManagedTenants(baseUrl: string, secret: string): Promise<string[] | null> {
   try {
     const url = `${baseUrl}/api/veridian/admin/tenants?limit=2000`
-    const r = await fetch(url, { method: 'GET', headers: sign(secret, 'GET', url, '') })
+    const r = await fetch(url, { method: 'GET', headers: await sign(secret, 'GET', url, '') })
     if (!r.ok) return null
     const j: any = await r.json()
     if (!Array.isArray(j.managed) || j.managed.length === 0) return null // vide = non abouti, jamais « 0 »
@@ -46,14 +47,15 @@ export function diffNewTenants(before: string[], after: string[]) {
 async function wipe(baseUrl: string, secret: string, ids: string[]) {
   const body = JSON.stringify({ tenant_ids: ids })
   const url = `${baseUrl}/api/veridian/admin/wipe-test-tenants`
-  const r = await fetch(url, { method: 'POST', headers: sign(secret, 'POST', url, body), body })
+  const r = await fetch(url, { method: 'POST', headers: await sign(secret, 'POST', url, body), body })
   return r.ok
 }
 
 export async function prodResidueSetup() {
   if (process.env.E2E_PROD_MODE !== '1') return
-  const { NOTIFUSE_URL: url, HUB_API_SECRET: secret } = process.env
-  if (!url || !secret) return
+  const { NOTIFUSE_URL: url } = process.env
+  const secret = process.env.HUB_API_SECRET ?? ''
+  if (!url || (!secret && !modeJeton())) return
   const before = await listManagedTenants(url, secret)
   process.env.E2E_PROD_TENANTS_BEFORE = before ? JSON.stringify(before) : ''
   console.log(`[prod-residue] avant: ${before ? before.length + ' tenants' : 'NON ABOUTI (liste illisible)'}`)
@@ -61,8 +63,9 @@ export async function prodResidueSetup() {
 
 export async function prodResidueTeardown() {
   if (process.env.E2E_PROD_MODE !== '1') return
-  const { NOTIFUSE_URL: url, HUB_API_SECRET: secret } = process.env
-  if (!url || !secret) return
+  const { NOTIFUSE_URL: url } = process.env
+  const secret = process.env.HUB_API_SECRET ?? ''
+  if (!url || (!secret && !modeJeton())) return
   const raw = process.env.E2E_PROD_TENANTS_BEFORE
   const after = await listManagedTenants(url, secret)
   if (!raw || !after) {
