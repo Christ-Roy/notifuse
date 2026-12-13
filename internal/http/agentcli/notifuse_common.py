@@ -163,6 +163,13 @@ import time
 import urllib.parse
 import urllib.request
 import urllib.error
+
+# 13/12/2026 : Cloudflare refuse l'agent par défaut « Python-urllib » (403, error code 1010) devant le Hub.
+# Toute requête de ce module porte donc un agent nommé, sauf si elle en fixe un elle-même.
+_opener = urllib.request.build_opener()
+USER_AGENT = "veridian-notifuse-cli/1.0"
+_opener.addheaders = [("User-Agent", USER_AGENT)]
+urllib.request.install_opener(_opener)
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 try:
@@ -417,6 +424,8 @@ WORKSPACE_COMMANDS = frozenset({
     # mail:send / mail:reply en plus transactional:write (verifie cote serveur). Module : notifuse_mail.py.
     "mail:boxes", "mail:list", "mail:get", "mail:raw", "mail:attachment", "mail:thread", "mail:threads",
     "mail:update", "mail:send", "mail:reply", "mail:events",
+    # Réponses classées par intérêt (fiche 104) et brouillons de réponse (le serveur filtre par droits ; mail:access-reset reste opérateur).
+    "mail:priorities", "mail:drafts", "mail:draft-reply", "mail:draft-delete", "mail:draft-candidates", "mail:draft-settings",
     # VER-166 (26/11/2026, fiche 97) : domaines d'envoi authentifiés (DKIM, SPF, DMARC). Lecture workspace:read, le reste
     # workspace:write (vérifié côté serveur). Jamais la clé privée. Module : notifuse_mail.py.
     "domains", "domains:add", "domains:verify", "domains:delete",
@@ -593,6 +602,11 @@ def call_hmac(env, method, route, body=None):
         # Compte de service « opérateur bastion » (VER-283, contrat CLI §6.5) : jeton posé par
         # `hub compte-service run --variable OPERATEUR_BASTION --audience notifuse -- notifuse-admin ...`.
         headers["Authorization"] = f"Bearer {os.environ['VERIDIAN_JETON']}"
+    elif env == "prod":
+        # 12/12/2026 : le secret HMAC prod a tourné (ancien refusé depuis 11:22, fiche 108 de notifuse-veridian). En prod,
+        # plus AUCUN repli sur NOTIFUSE_HUB_API_SECRET : sans jeton du compte de service, arrêt net, jamais l'ancien secret.
+        die("prod : compte de service obligatoire. Lancer sous `hub compte-service run --variable OPERATEUR_BASTION "
+            "--audience notifuse -- <commande>` (notifuse-admin le fait seul quand `hub` est présent).")
     else:
         headers.update(hmac_headers(hub_secret_for_env(env), raw, method, route))
     return _request(url, method, headers, raw if body is not None else None)
@@ -843,7 +857,16 @@ def hub_app_jwt(env=None):
         with urllib.request.urlopen(req, timeout=20) as r:
             data = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
-        die(f"échange de jeton refusé par le Hub (HTTP {e.code}) : relancer `veridian login`.", code=2)
+        # La vraie raison, jamais un « relancer veridian login » par défaut (13/12 : la personne était connectée, Cloudflare bloquait).
+        corps = (e.read() or b"").decode(errors="replace")[:300]
+        try:
+            raison = json.loads(corps).get("error_description") or json.loads(corps).get("error") or corps
+        except ValueError:
+            raison = corps
+        if "error code: 10" in corps:
+            die(f"échange bloqué par Cloudflare avant le Hub (HTTP {e.code}, {corps.strip()}) : en-tête User-Agent refusé.", code=2)
+        conseil = " ; relancer `veridian login`" if e.code == 401 or "invalid_grant" in corps else ""
+        die(f"échange de jeton refusé par le Hub (HTTP {e.code}) : {raison.strip()}{conseil}.", code=2)
     except Exception as e:
         die(f"Hub injoignable pour l'échange de jeton : {e}", code=2)
     tok = data.get("access_token") if isinstance(data, dict) else None
