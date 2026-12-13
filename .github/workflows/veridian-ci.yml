@@ -1010,7 +1010,7 @@ jobs:
           # à la demande pour les nettoyages ponctuels.
           JETON=$(python3 scripts/e2e/jeton_service.py --hub https://hub.staging.veridian.site) || { echo "::error::jeton de service du Hub de staging non obtenu"; exit 1; }
           echo "::add-mask::${JETON}"
-          for prefix in chaos magic stat paywall pwsus pwdel pwpath pwread autotest idem bump dbg smoke fresh statsus statdel up down unkplan resume sus mag genmag magtam magicre delconf e2e replaytest tampertest wrongsecret huge nofix wscre wscre2 uiguard direct paywsmoke; do
+          for prefix in chaos magic stat paywall pwsus pwdel pwpath pwread autotest idem bump dbg smoke fresh statsus statdel down unkplan resume sus mag genmag magtam magicre delconf e2e replaytest tampertest wrongsecret huge nofix wscre wscre2 uiguard direct paywsmoke; do
             BODY="{\"prefix\":\"${prefix}\"}"
             CODE=$(curl -sS -o /tmp/wipe.json -w '%{http_code}' -X POST "https://notifuse.staging.veridian.site/api/veridian/admin/wipe-test-tenants" \
               -H "Content-Type: application/json" \

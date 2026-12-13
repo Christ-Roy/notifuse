@@ -869,6 +869,14 @@ func (h *VeridianHandler) handleWipeTestTenants(w http.ResponseWriter, r *http.R
 		})
 		return
 	}
+	// Préfixe trop court ou à jokers SQL : 400, comme le contrat l'annonce. Le service le refusait déjà, mais en
+	// erreur interne (500) : la CI de staging l'a vu le 14/12 sur le préfixe « up ».
+	if input.Prefix != "" && (len(input.Prefix) < 3 || strings.ContainsAny(input.Prefix, "%_")) {
+		WriteJSONErrorCode(w, ErrCodeInvalidPayload, "prefix must be at least 3 chars, without % or _", http.StatusBadRequest, map[string]interface{}{
+			"invalid": []string{"prefix"},
+		})
+		return
+	}
 
 	resp, err := h.service.WipeTestTenants(r.Context(), input)
 	if err != nil {

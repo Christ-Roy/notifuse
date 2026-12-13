@@ -652,6 +652,19 @@ func TestVeridianHandleWipeTestTenants_MissingPrefixAndIDs(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "prefix or tenant_ids required")
 }
 
+// Préfixe trop court ou à jokers : 400 sans appeler le service (il rendait 500, vu en CI staging le 14/12).
+func TestVeridianHandleWipeTestTenants_PrefixInvalideDonne400(t *testing.T) {
+	for _, corps := range []string{`{"prefix":"up"}`, `{"prefix":"e2e%"}`, `{"prefix":"e2e_x"}`} {
+		ctrl := gomock.NewController(t)
+		svc := mocks.NewMockVeridianService(ctrl)
+		h := newHandlerWithService(svc)
+		rec := postJSON(t, h.handleWipeTestTenants, "/api/veridian/admin/wipe-test-tenants", corps)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, corps)
+		assert.Contains(t, rec.Body.String(), "invalid_payload", corps)
+		ctrl.Finish()
+	}
+}
+
 func TestVeridianHandleWipeTestTenants_TenantIDsOnly(t *testing.T) {
 	// Prefix vide mais tenant_ids non vides → OK (validation passe)
 	ctrl := gomock.NewController(t)
@@ -673,14 +686,15 @@ func TestVeridianHandleWipeTestTenants_ServiceError(t *testing.T) {
 
 	svc := mocks.NewMockVeridianService(ctrl)
 	svc.EXPECT().WipeTestTenants(gomock.Any(), gomock.Any()).Return(nil,
-		errors.New("prefix cannot contain SQL wildcards (% or _)"))
+		errors.New("pq: connection refused to wipe database"))
 	h := newHandlerWithService(svc)
 
+	// Préfixe valide : l'erreur vient du service (un préfixe invalide rend 400 avant, cf. PrefixInvalideDonne400).
 	rec := postJSON(t, h.handleWipeTestTenants, "/api/veridian/admin/wipe-test-tenants",
-		`{"prefix":"%"}`)
+		`{"prefix":"e2e-"}`)
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	// Le 500 ne doit pas leak l'erreur interne brute au client (axe 2).
-	assert.NotContains(t, rec.Body.String(), "wildcards", "le 500 ne doit pas leak l'erreur interne")
+	assert.NotContains(t, rec.Body.String(), "connection refused", "le 500 ne doit pas leak l'erreur interne")
 	assert.Contains(t, rec.Body.String(), "internal_error")
 }
 
