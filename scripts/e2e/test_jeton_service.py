@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.parse
 
@@ -80,9 +81,10 @@ class Cas(unittest.TestCase):
         self.assertEqual(len(hub.recus), js.ESSAIS)
 
     def test_cli_sans_identifiants_sort_2(self):
-        for k in ("NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET"):
-            os.environ.pop(k, None)
-        self.assertEqual(js.main(["--hub", "https://hub.test"]), 2)
+        with mock.patch.dict(os.environ):  # la CI pose les vrais identifiants au niveau du job : on les retrouve après
+            for k in ("NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET"):
+                os.environ.pop(k, None)
+            self.assertEqual(js.main(["--hub", "https://hub.test"]), 2)
 
 
 if __name__ == "__main__":

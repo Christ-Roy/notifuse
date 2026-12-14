@@ -150,11 +150,19 @@ class Cas(unittest.TestCase):
     def tearDownClass(cls):
         cls.sh.shutdown(); cls.sm.shutdown()
 
+    # Identifiants que la CI pose au niveau du job : chaque test part sans eux (sinon le vrai compte de service
+    # remplace le faux secret HMAC et les codes de sortie changent), et les retrouve après.
+    ENV_ISOLE = ("NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET", "HUB_API_SECRET_STAGING", "ADMIN_SECRET_STAGING")
+
     def setUp(self):
         Faux.csrf, Faux.erreur_oidc, Faux.jeton_dans_page, Faux.mdp, Faux.supprimes = True, False, True, None, []
         self.cle = os.environ.pop("E2E_SABOTER", None)
+        self.env_ci = {k: os.environ.pop(k) for k in self.ENV_ISOLE if k in os.environ}
 
     def tearDown(self):
+        for k in self.ENV_ISOLE:
+            os.environ.pop(k, None)
+        os.environ.update(self.env_ci)
         if self.cle is not None:
             os.environ["E2E_SABOTER"] = self.cle
 
