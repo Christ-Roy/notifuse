@@ -116,6 +116,9 @@ Leur remplaçant est le jeton du Hub (`token-exchange` servi par le Hub depuis l
   `/api/veridian/workspaces/{id}/attach-member` manquait aux `adminPrefixes` du mux (403 au jeton ; test qui lit les sources :
   toute route AdminOrHMAC échappe au mux), le rate-limit n'exemptait que l'HMAC (429 au jeton ; `PlatformService`, fiche 44),
   le wipe rendait 500 sur un préfixe trop court (400 désormais).
+  Le gabarit prod ne pose plus `HUB_API_SECRET` (adeff5f58, 14/12) : seul `HUB_API_SECRET_COURANT` porte le secret du Hub,
+  `/api/veridian/mode` reste `veridian-managed`. La clé `NOTIFUSE_HUB_API_SECRET` de `nomad/jobs/notifuse` est inerte ; la
+  retirer demande un jeton Variable du jeu `notifuse` (VER-250), absent de `nomad-v` : geste d'infra.
 - **Piège payé** : choisir le secret dans le gabarit Nomad avec des variables imbriquées l'a rendu VIDE en prod (d4f68c3d2, annulé
   par l'e2e prod). Le choix vit dans le code ; le gabarit ne pose que des clés, motif simple.
 
