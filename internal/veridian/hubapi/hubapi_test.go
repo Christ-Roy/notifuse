@@ -10,6 +10,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -385,4 +389,53 @@ func TestMuxLaisseLesRoutesAdminDuHubAuGardeDeRoute(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code, p+" : le mux ne doit pas décider")
 		assert.Equal(t, auth, h.seenAuth, p+" : en-tête inchangé, laissé au garde de route")
 	}
+}
+
+// Toute route gardée par AdminOrHMAC doit échapper au mux, sinon le compte de service y prend « données d'espace fermées »
+// avant d'atteindre sa garde. Le 14/12 l'alias POST /api/veridian/workspaces/{tenantId}/attach-member manquait aux préfixes
+// (après /api/veridian/membres le 12/12) : la classe se ferme en lisant les sources, pas une liste écrite à la main.
+func TestToutesLesRoutesAdminOrHMACEchappentAuMux(t *testing.T) {
+	racine := filepath.Join("..", "..")
+	gardeDeclaree := regexp.MustCompile(`(\w+)\s*:=\s*hubapi\.NewGate\([^\n]*\)\.AdminOrHMAC\(\)`)
+	route := regexp.MustCompile(`mux\.Handle\("[A-Z]+ (/api/[^"]+)",\s*(\w+)\(`)
+	enLigne := regexp.MustCompile(`mux\.Handle\("[A-Z]+ (/api/[^"]+)",\s*hubapi\.NewGate\([^\n]*\)\.AdminOrHMAC\(\)\(`)
+	vues := 0
+	err := filepath.Walk(racine, func(chemin string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() || !strings.HasSuffix(chemin, ".go") || strings.HasSuffix(chemin, "_test.go") {
+			return err
+		}
+		b, err := os.ReadFile(chemin)
+		if err != nil || !strings.Contains(string(b), "AdminOrHMAC()") {
+			return err
+		}
+		src := string(b)
+		gardes := map[string]bool{}
+		for _, m := range gardeDeclaree.FindAllStringSubmatch(src, -1) {
+			gardes[m[1]] = true
+		}
+		// Un assistant qui enveloppe la garde (writeRoute := func(...) http.Handler { return hmac(idem(handler)) }) garde aussi.
+		for g := range gardes {
+			enveloppe := regexp.MustCompile(`(\w+)\s*:=\s*func\([^)]*\)\s*http\.Handler\s*\{\s*return\s+` + g + `\(`)
+			for _, m := range enveloppe.FindAllStringSubmatch(src, -1) {
+				gardes[m[1]] = true
+			}
+		}
+		verifier := func(p string) {
+			vues++
+			concret := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(p, "x")
+			assert.False(t, apiPath(concret), "%s (%s) est gardée par AdminOrHMAC mais le mux la traduit : l'ajouter à adminPrefixes", p, chemin)
+		}
+		for _, m := range route.FindAllStringSubmatch(src, -1) {
+			if gardes[m[2]] {
+				verifier(m[1])
+			}
+		}
+		for _, m := range enLigne.FindAllStringSubmatch(src, -1) {
+			verifier(m[1])
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	// Plancher : la lecture des sources doit trouver les routes (49 le 14/12) ; zéro voudrait dire un motif cassé, pas un vert.
+	assert.GreaterOrEqual(t, vues, 40, "routes AdminOrHMAC trouvées dans les sources")
 }

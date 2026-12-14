@@ -220,7 +220,7 @@ test.describe('Chaos HMAC — replay et tampering', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...signHubV2(HUB_API_SECRET, 'POST', `${NOTIFUSE_URL}/api/tenants/provision`, body),
+        ...(await hubAuthHeaders(HUB_API_SECRET, 'POST', `${NOTIFUSE_URL}/api/tenants/provision`, body)),
       },
       body,
     });

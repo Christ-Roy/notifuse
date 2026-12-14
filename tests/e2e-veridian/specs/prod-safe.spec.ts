@@ -187,8 +187,11 @@ test.describe('Prod-safe compte de service du Hub (jeton, lecture seule)', () =>
 
   test('@prod-safe jeton de service altéré → 401', async () => {
     const jwt = await jetonService();
-    const fin = jwt.slice(-1) === 'A' ? 'B' : 'A';
-    const r = await appel('/api/veridian/admin/tenants?prefix=zzzz', jwt.slice(0, -1) + fin);
+    // Altérer le PREMIER caractère de la signature : le dernier ne porte que 2 bits utiles sur 6 (86 caractères pour 64 octets),
+    // le changer de A en B laissait les octets décodés intacts et le jeton valide (200, une fois sur quatre, 14/12).
+    const i = jwt.lastIndexOf('.') + 1;
+    const altere = jwt.slice(0, i) + (jwt[i] === 'A' ? 'B' : 'A') + jwt.slice(i + 1);
+    const r = await appel('/api/veridian/admin/tenants?prefix=zzzz', altere);
     expect(r.status).toBe(401);
   });
 
