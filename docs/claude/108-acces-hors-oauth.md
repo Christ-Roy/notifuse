@@ -111,6 +111,11 @@ Leur remplaçant est le jeton du Hub (`token-exchange` servi par le Hub depuis l
   Mail de staging dorment, premier appel en 307). `sso-issue-magic-link.spec.ts` se saute sans le vrai secret (route à
   signature du Hub seule : tests Go et e2e du Hub ; refus d'un jeton prouvé dans prod-safe). Le nettoyage signait en v1,
   refusée depuis le 29/11 : 401 muets pendant deux semaines, il rougit maintenant sur tout code autre que 200.
+  `NOTIFUSE_HUB_API_SECRET_STAGING` retiré de GitHub le 14/12 après l'e2e staging vert sur ce chemin (run 49197846578) :
+  plus aucun secret HMAC du Hub dans GitHub. La bascule a fait sortir trois défauts, corrigés : l'alias
+  `/api/veridian/workspaces/{id}/attach-member` manquait aux `adminPrefixes` du mux (403 au jeton ; test qui lit les sources :
+  toute route AdminOrHMAC échappe au mux), le rate-limit n'exemptait que l'HMAC (429 au jeton ; `PlatformService`, fiche 44),
+  le wipe rendait 500 sur un préfixe trop court (400 désormais).
 - **Piège payé** : choisir le secret dans le gabarit Nomad avec des variables imbriquées l'a rendu VIDE en prod (d4f68c3d2, annulé
   par l'e2e prod). Le choix vit dans le code ; le gabarit ne pose que des clés, motif simple.
 
