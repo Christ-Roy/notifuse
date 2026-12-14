@@ -53,3 +53,8 @@ peuplé en prod. Fermé par un middleware GLOBAL en defense-in-depth.
   ciblé). Seul un JWT HS256 signé par la clé de l'app ouvre un seau ; sinon, dimension IP seule. Le seau `x-veridian-app`
   (en-tête qu'aucun appelant entrant ne pose) est retiré.
 - Les deux secrets arrivent par `internal/app/veridian_rate_limit_config.go` (une ligne d'`app.go`).
+- **Compte de service plateforme du Hub (14/12)** : un jeton ES256 du Hub VÉRIFIÉ (`hubapi.Gate.PlatformService` : signature,
+  iss, aud, portée de la méthode, `veridian_sujet=service` sans `veridian_org`) sur une route d'administration est exempté comme
+  l'HMAC : même appelant qu'admet `AdminOrHMAC`, autre preuve. Sans cela l'e2e staging au jeton prenait 429 (300/min par IP),
+  et le rapprochement du Hub en prendrait autant à sa bascule. Branché par `veridian_rate_limit_config.go` ; route de données,
+  compte d'organisation, personne, jeton altéré ou HS256 restent comptés (tests hubapi et middleware, mutant vu rouge).

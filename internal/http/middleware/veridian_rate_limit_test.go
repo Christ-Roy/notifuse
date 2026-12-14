@@ -212,6 +212,23 @@ func TestVeridianAPIRateLimit_ExemptHMAC(t *testing.T) {
 	assert.Equal(t, 5, hits)
 }
 
+// 14/12 : le compte de service plateforme du Hub (jeton vérifié par hubapi, route d'administration) sort du rate-limit
+// comme l'HMAC ; une requête que la vérification refuse reste comptée.
+func TestVeridianAPIRateLimit_ExemptPlatformService(t *testing.T) {
+	cfg := VeridianAPIRateLimitConfig{Enabled: true, PerIP: 1, PerIdentity: 100, Window: time.Minute,
+		PlatformService: func(r *http.Request) bool { return r.Header.Get("Authorization") == "Bearer service-verifie" }}
+	h := newTestMiddleware(t, cfg, okHandler(nil))
+	for i := 0; i < 5; i++ {
+		rec := doReq(t, h, http.MethodPost, "/api/tenants/provision", "6.6.6.8", "Bearer service-verifie")
+		require.Equal(t, http.StatusOK, rec.Code, "compte de service vérifié, requête %d : exempté", i)
+	}
+	codes := []int{}
+	for i := 0; i < 2; i++ {
+		codes = append(codes, doReq(t, h, http.MethodPost, "/api/tenants/provision", "6.6.6.8", "Bearer refuse").Code)
+	}
+	assert.Equal(t, []int{200, http.StatusTooManyRequests}, codes, "un jeton que la vérification refuse reste compté")
+}
+
 // 26/11 : la seule PRÉSENCE de l'en-tête exemptait de toute limite.
 func TestVeridianAPIRateLimit_FakeSignatureHeaderStillLimited(t *testing.T) {
 	cfg := VeridianAPIRateLimitConfig{Enabled: true, PerIP: 2, PerIdentity: 100, Window: time.Minute, HubSecret: testHubSecret}

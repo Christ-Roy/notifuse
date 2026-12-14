@@ -211,6 +211,23 @@ func (g *Gate) Mux(next http.Handler) http.Handler {
 // AdminOrHMAC : pour les routes d'administration plateforme. Un JWT d'app n'ouvre la route qu'à une personne portant
 // veridian_role = admin_plateforme ; sans ES256, le garde HMAC existant décide seul (la super-clé reste un accès de
 // machine, jamais remplacée).
+// PlatformService dit si la requête vient d'un compte de service PLATEFORME valide (signature ES256, iss, aud, portée de la
+// méthode, sans veridian_org) sur une route d'administration : exactement l'appelant qu'AdminOrHMAC admet comme service.
+// Le rate-limit global l'exempte comme la signature HMAC du Hub (14/12 : l'e2e staging au jeton prenait 429, et le
+// rapprochement du Hub en prendrait autant à sa bascule). Hors route d'administration, ou jeton douteux : false.
+func (g *Gate) PlatformService(r *http.Request) bool {
+	p := r.URL.Path
+	if !strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/api/mcp") || apiPath(p) {
+		return false
+	}
+	tok, hub := bearerES256(r)
+	if !hub {
+		return false
+	}
+	claims, _, _ := g.check(r.Context(), tok, r.Method)
+	return claims != nil && claims.VeridianSujet == "service" && claims.VeridianOrg == ""
+}
+
 func (g *Gate) AdminOrHMAC() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		hmacNext := g.HMAC(next)

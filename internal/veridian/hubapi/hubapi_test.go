@@ -439,3 +439,37 @@ func TestToutesLesRoutesAdminOrHMACEchappentAuMux(t *testing.T) {
 	// Plancher : la lecture des sources doit trouver les routes (49 le 14/12) ; zéro voudrait dire un motif cassé, pas un vert.
 	assert.GreaterOrEqual(t, vues, 40, "routes AdminOrHMAC trouvées dans les sources")
 }
+
+// Le rate-limit global n'exempte que l'appelant qu'AdminOrHMAC admet comme service : compte plateforme valide, route
+// d'administration. Tout le reste (données d'espace, organisation, personne, jeton altéré, HS256, sans jeton) reste compté.
+func TestPlatformServiceSeulementCompteDeServicePlateformeSurRouteAdmin(t *testing.T) {
+	h := newHarness(t)
+	req := func(method, path, auth string) *http.Request {
+		r := httptest.NewRequest(method, path, nil)
+		if auth != "" {
+			r.Header.Set("Authorization", auth)
+		}
+		return r
+	}
+	ok := "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey }))
+	assert.True(t, h.gate.PlatformService(req(http.MethodPost, "/api/tenants/provision", ok)))
+	assert.True(t, h.gate.PlatformService(req(http.MethodGet, "/api/veridian/admin/tenants", ok)))
+	assert.True(t, h.gate.PlatformService(req(http.MethodPost, "/api/veridian/workspaces/x/attach-member", ok)))
+
+	assert.False(t, h.gate.PlatformService(req(http.MethodGet, "/api/contacts.list", ok)), "données d'espace")
+	assert.False(t, h.gate.PlatformService(req(http.MethodPost, "/api/mcp", ok)), "porte MCP")
+	org := "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey; c.VeridianOrg = "org-1" }))
+	assert.False(t, h.gate.PlatformService(req(http.MethodPost, "/api/tenants/provision", org)), "compte d'organisation")
+	lecture := "Bearer " + h.key.sign(t, service(func(c *mcp.Claims) { c.Scope = "apps:lecture:" + appKey }))
+	assert.False(t, h.gate.PlatformService(req(http.MethodPost, "/api/tenants/provision", lecture)), "écriture sans la portée")
+	personne := "Bearer " + h.key.sign(t, func(c *mcp.Claims) { c.Scope = "apps:ecriture:" + appKey })
+	assert.False(t, h.gate.PlatformService(req(http.MethodPost, "/api/tenants/provision", personne)), "personne")
+	i := strings.LastIndex(ok, ".") + 1
+	altere := ok[:i] + map[bool]string{true: "B", false: "A"}[ok[i] == 'A'] + ok[i+1:]
+	assert.False(t, h.gate.PlatformService(req(http.MethodPost, "/api/tenants/provision", altere)), "signature altérée")
+	hs := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": testCompte, "veridian_sujet": "service"})
+	hsTok, err := hs.SignedString([]byte("x"))
+	require.NoError(t, err)
+	assert.False(t, h.gate.PlatformService(req(http.MethodPost, "/api/tenants/provision", "Bearer "+hsTok)), "HS256")
+	assert.False(t, h.gate.PlatformService(req(http.MethodPost, "/api/tenants/provision", "")), "sans jeton")
+}

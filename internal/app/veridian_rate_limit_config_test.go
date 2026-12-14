@@ -19,3 +19,10 @@ func TestVeridianRateLimitConfig_PorteLesSecrets(t *testing.T) {
 		t.Fatal("config absente : aucun secret")
 	}
 }
+
+// Sans la vérification du compte de service branchée, l'e2e et le rapprochement du Hub au jeton prennent 429 (14/12).
+func TestVeridianRateLimitConfig_BrancheLeCompteDeService(t *testing.T) {
+	if veridianRateLimitConfig(&config.Config{}).PlatformService == nil || veridianRateLimitConfig(nil).PlatformService == nil {
+		t.Fatal("PlatformService non branché")
+	}
+}

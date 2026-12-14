@@ -124,6 +124,10 @@ type VeridianAPIRateLimitConfig struct {
 	// JWTSecret : la clé des JWT de l'app. Le seau par identité ne se remplit que pour un jeton dont la signature est
 	// vérifiée ; vide : dimension IP seule.
 	JWTSecret []byte
+	// PlatformService (14/12) : vrai pour un jeton de compte de service plateforme du Hub VÉRIFIÉ sur une route
+	// d'administration (hubapi.Gate.PlatformService, injecté par internal/app). Exempté comme la signature HMAC : même
+	// appelant, autre preuve. Nil : aucune exemption de ce genre.
+	PlatformService func(*http.Request) bool
 }
 
 // LoadVeridianAPIRateLimitConfig lit la config depuis l'environnement avec des
@@ -200,9 +204,10 @@ func VeridianAPIRateLimitMiddleware(rl *ratelimiter.RateLimiter, cfg VeridianAPI
 				return
 			}
 
-			// Exemptions : observabilité + flux HMAC Hub (déjà protégé +
-			// rafales cron reconcile légitimes).
-			if isVeridianRateLimitExemptPath(path) || isVeridianHMACRequest(r, cfg.HubSecret) {
+			// Exemptions : observabilité + flux du Hub, signé HMAC ou porté par un jeton de compte de service plateforme
+			// vérifié (déjà authentifiés + rafales cron reconcile légitimes).
+			if isVeridianRateLimitExemptPath(path) || isVeridianHMACRequest(r, cfg.HubSecret) ||
+				(cfg.PlatformService != nil && cfg.PlatformService(r)) {
 				next.ServeHTTP(w, r)
 				return
 			}
