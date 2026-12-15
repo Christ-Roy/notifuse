@@ -20,7 +20,8 @@ func member(role string, perms domain.UserPermissions) *domain.UserWorkspace {
 func TestCatalog_TousLesEnvoisEtSuppressionsSontDestructifs(t *testing.T) {
 	sends := 0
 	for _, tl := range catalog {
-		low := strings.ToLower(tl.Path)
+		// « sendingDomains » (domaines d'envoi : DNS, DKIM) n'envoie rien : le mot « send » n'y est que dans le nom de ressource.
+		low := strings.ReplaceAll(strings.ToLower(tl.Path), "sendingdomains", "")
 		if strings.Contains(low, "send") || strings.Contains(low, "schedule") || strings.Contains(low, ".delete") {
 			sends++
 			assert.True(t, tl.Destructive, "%s doit porter destructiveHint", tl.Name)

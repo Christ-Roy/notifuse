@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 289 routes `/api/*`, 306 commandes (193 client, 113 admin), 11 exemptions motivées, 81 outils MCP.
+Chiffres : 289 routes `/api/*`, 306 commandes (193 client, 113 admin), 11 exemptions motivées, 145 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -356,40 +356,40 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | * | `/api/automations.pause` | `internal/http/automation_handler.go` | `notifuse automations:pause` | `automations_pause` |
 | * | `/api/automations.resetContact` | `internal/http/automation_handler.go` | `notifuse automations:reset-contact` | — |
 | * | `/api/automations.update` | `internal/http/automation_handler.go` | `notifuse automations:update` | `automations_update` |
-| * | `/api/blogCategories.create` | `internal/http/blog_handler.go` | `notifuse blog:categories-create` | — |
-| * | `/api/blogCategories.delete` | `internal/http/blog_handler.go` | `notifuse blog:categories-delete` | — |
-| * | `/api/blogCategories.get` | `internal/http/blog_handler.go` | `notifuse blog:categories-get` | — |
-| * | `/api/blogCategories.list` | `internal/http/blog_handler.go` | `notifuse blog:categories-list` | — |
-| * | `/api/blogCategories.update` | `internal/http/blog_handler.go` | `notifuse blog:categories-update` | — |
-| * | `/api/blogPosts.create` | `internal/http/blog_handler.go` | `notifuse blog:posts-create` | — |
-| * | `/api/blogPosts.delete` | `internal/http/blog_handler.go` | `notifuse blog:posts-delete` | — |
-| * | `/api/blogPosts.get` | `internal/http/blog_handler.go` | `notifuse blog:posts-get` | — |
-| * | `/api/blogPosts.list` | `internal/http/blog_handler.go` | `notifuse blog:posts-list` | — |
-| * | `/api/blogPosts.publish` | `internal/http/blog_handler.go` | `notifuse blog:posts-publish` | — |
-| * | `/api/blogPosts.unpublish` | `internal/http/blog_handler.go` | `notifuse blog:posts-unpublish` | — |
-| * | `/api/blogPosts.update` | `internal/http/blog_handler.go` | `notifuse blog:posts-update` | — |
-| * | `/api/blogThemes.create` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-create` | — |
-| * | `/api/blogThemes.get` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-get` | — |
-| * | `/api/blogThemes.getPublished` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-get-published` | — |
-| * | `/api/blogThemes.list` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-list` | — |
-| * | `/api/blogThemes.publish` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-publish` | — |
-| * | `/api/blogThemes.update` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-update` | — |
-| * | `/api/broadcasts.cancel` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:cancel` | — |
+| * | `/api/blogCategories.create` | `internal/http/blog_handler.go` | `notifuse blog:categories-create` | `blog_categories_create` |
+| * | `/api/blogCategories.delete` | `internal/http/blog_handler.go` | `notifuse blog:categories-delete` | `blog_categories_delete` |
+| * | `/api/blogCategories.get` | `internal/http/blog_handler.go` | `notifuse blog:categories-get` | `blog_categories_get` |
+| * | `/api/blogCategories.list` | `internal/http/blog_handler.go` | `notifuse blog:categories-list` | `blog_categories_list` |
+| * | `/api/blogCategories.update` | `internal/http/blog_handler.go` | `notifuse blog:categories-update` | `blog_categories_update` |
+| * | `/api/blogPosts.create` | `internal/http/blog_handler.go` | `notifuse blog:posts-create` | `blog_posts_create` |
+| * | `/api/blogPosts.delete` | `internal/http/blog_handler.go` | `notifuse blog:posts-delete` | `blog_posts_delete` |
+| * | `/api/blogPosts.get` | `internal/http/blog_handler.go` | `notifuse blog:posts-get` | `blog_posts_get` |
+| * | `/api/blogPosts.list` | `internal/http/blog_handler.go` | `notifuse blog:posts-list` | `blog_posts_list` |
+| * | `/api/blogPosts.publish` | `internal/http/blog_handler.go` | `notifuse blog:posts-publish` | `blog_posts_publish` |
+| * | `/api/blogPosts.unpublish` | `internal/http/blog_handler.go` | `notifuse blog:posts-unpublish` | `blog_posts_unpublish` |
+| * | `/api/blogPosts.update` | `internal/http/blog_handler.go` | `notifuse blog:posts-update` | `blog_posts_update` |
+| * | `/api/blogThemes.create` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-create` | `blog_themes_create` |
+| * | `/api/blogThemes.get` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-get` | `blog_themes_get` |
+| * | `/api/blogThemes.getPublished` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-get-published` | `blog_themes_get_published` |
+| * | `/api/blogThemes.list` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-list` | `blog_themes_list` |
+| * | `/api/blogThemes.publish` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-publish` | `blog_themes_publish` |
+| * | `/api/blogThemes.update` | `internal/http/blog_theme_handler.go` | `notifuse blog:themes-update` | `blog_themes_update` |
+| * | `/api/broadcasts.cancel` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:cancel` | `broadcasts_cancel` |
 | * | `/api/broadcasts.create` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:create` | `broadcasts_create` |
 | * | `/api/broadcasts.delete` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:delete` | `broadcasts_delete` |
 | * | `/api/broadcasts.get` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:get` | `broadcasts_get` |
 | * | `/api/broadcasts.getTestResults` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:getTestResults` | `broadcast_test_results` |
 | * | `/api/broadcasts.list` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:list` | `broadcasts_list` |
-| * | `/api/broadcasts.pause` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:pause` | — |
-| * | `/api/broadcasts.refreshGlobalFeed` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:refreshGlobalFeed` | — |
+| * | `/api/broadcasts.pause` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:pause` | `broadcasts_pause` |
+| * | `/api/broadcasts.refreshGlobalFeed` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:refreshGlobalFeed` | `broadcasts_refresh_global_feed` |
 | * | `/api/broadcasts.resume` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:resume` | — |
 | * | `/api/broadcasts.schedule` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:schedule` | — |
 | * | `/api/broadcasts.selectWinner` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:selectWinner` | — |
 | * | `/api/broadcasts.sendToIndividual` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:send-test` | — |
-| * | `/api/broadcasts.testRecipientFeed` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:testRecipientFeed` | — |
+| * | `/api/broadcasts.testRecipientFeed` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:testRecipientFeed` | `broadcasts_test_recipient_feed` |
 | * | `/api/broadcasts.update` | `internal/http/broadcast_handler.go` | `notifuse broadcasts:update` | `broadcasts_update` |
-| * | `/api/contactLists.getByIDs` | `internal/http/contact_list_handler.go` | `notifuse contactLists:getByIDs` | — |
-| * | `/api/contactLists.getContactsByList` | `internal/http/contact_list_handler.go` | `notifuse contactLists:getContactsByList` | — |
+| * | `/api/contactLists.getByIDs` | `internal/http/contact_list_handler.go` | `notifuse contactLists:getByIDs` | `contact_lists_get_by_ids` |
+| * | `/api/contactLists.getContactsByList` | `internal/http/contact_list_handler.go` | `notifuse contactLists:getContactsByList` | `contact_lists_get_contacts_by_list` |
 | * | `/api/contactLists.getListsByContact` | `internal/http/contact_list_handler.go` | `notifuse contactLists:getListsByContact` | `contact_lists` |
 | * | `/api/contactLists.removeContact` | `internal/http/contact_list_handler.go` | `notifuse contactLists:removeContact` | `list_remove_contact` |
 | * | `/api/contactLists.updateStatus` | `internal/http/contact_list_handler.go` | `notifuse contactLists:updateStatus` | `contact_unsubscribe` |
@@ -397,15 +397,15 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | * | `/api/contacts.delete` | `internal/http/contact_handler.go` | `notifuse contacts:delete` | `contacts_delete` |
 | * | `/api/contacts.getByEmail` | `internal/http/contact_handler.go` | `notifuse contacts:get` | `contacts_get_by_email` |
 | * | `/api/contacts.getByExternalID` | `internal/http/contact_handler.go` | `notifuse contacts:get-by-external-id` | `contact_get_by_external_id` |
-| * | `/api/contacts.import` | `internal/http/contact_handler.go` | `notifuse contacts:import` | — |
+| * | `/api/contacts.import` | `internal/http/contact_handler.go` | `notifuse contacts:import` | `contacts_import_brut` |
 | * | `/api/contacts.list` | `internal/http/contact_handler.go` | `notifuse contacts:list` | `contacts_list` |
 | * | `/api/contacts.upsert` | `internal/http/contact_handler.go` | `notifuse contacts:upsert` | `contacts_upsert` |
 | * | `/api/cron` | `internal/http/task_handler.go` | `notifuse-admin cron:run` | — |
 | * | `/api/cron.status` | `internal/http/task_handler.go` | `notifuse-admin cron:status` | — |
-| * | `/api/customEvents.get` | `internal/http/custom_event_handler.go` | `notifuse events:get` | — |
-| * | `/api/customEvents.import` | `internal/http/custom_event_handler.go` | `notifuse events:import` | — |
+| * | `/api/customEvents.get` | `internal/http/custom_event_handler.go` | `notifuse events:get` | `custom_events_get` |
+| * | `/api/customEvents.import` | `internal/http/custom_event_handler.go` | `notifuse events:import` | `custom_events_import` |
 | * | `/api/customEvents.list` | `internal/http/custom_event_handler.go` | `notifuse events:list` | `contact_events` |
-| * | `/api/customEvents.upsert` | `internal/http/custom_event_handler.go` | `notifuse events:upsert` | — |
+| * | `/api/customEvents.upsert` | `internal/http/custom_event_handler.go` | `notifuse events:upsert` | `custom_events_upsert` |
 | * | `/api/demo.reset` | `internal/http/demo_handler.go` | `notifuse-admin demo:reset` | — |
 | * | `/api/detect-favicon` | `internal/http/public_handler.go` | `notifuse-admin utils:detect-favicon` | — |
 | * | `/api/email.testProvider` | `internal/http/email_handler.go` | `notifuse-admin integrations:test-provider` | — |
@@ -420,10 +420,10 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | * | `/api/inboundWebhookEvents.list` | `internal/http/inbound_webhook_event_handler.go` | `notifuse inbound-events:list` | `delivery_events` |
 | * | `/api/lists.create` | `internal/http/list_handler.go` | `notifuse lists:create`, `notifuse-admin appliquer` | `lists_create` |
 | * | `/api/lists.delete` | `internal/http/list_handler.go` | `notifuse lists:delete` | `lists_delete` |
-| * | `/api/lists.get` | `internal/http/list_handler.go` | `notifuse lists:get`, `notifuse-admin appliquer` | — |
+| * | `/api/lists.get` | `internal/http/list_handler.go` | `notifuse lists:get`, `notifuse-admin appliquer` | `lists_get` |
 | * | `/api/lists.list` | `internal/http/list_handler.go` | `notifuse lists:list` | `lists_list` |
 | * | `/api/lists.stats` | `internal/http/list_handler.go` | `notifuse lists:stats` | `list_stats` |
-| * | `/api/lists.subscribe` | `internal/http/list_handler.go` | `notifuse lists:subscribe` | — |
+| * | `/api/lists.subscribe` | `internal/http/list_handler.go` | `notifuse lists:subscribe` | `lists_subscribe` |
 | * | `/api/lists.update` | `internal/http/list_handler.go` | `notifuse lists:update` | `lists_update` |
 | * | `/api/llm.chat` | `internal/http/llm_handler.go` | `notifuse-admin llm:chat` | — |
 | * | `/api/mcp` | `internal/veridian/mcp/wire.go` | exemption : Serveur MCP derriere la porte du Hub : authentifie par un JWT ES256 signe par le Hub (JWKS), qu une CLI ne peut pas emettre. Se teste par le Hub (chercher_outils, executer_outil). Fiche 83. | — |
@@ -447,15 +447,15 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | * | `/api/tasks.create` | `internal/http/task_handler.go` | `notifuse-admin tasks:create` | — |
 | * | `/api/tasks.delete` | `internal/http/task_handler.go` | `notifuse-admin tasks:delete` | — |
 | * | `/api/tasks.execute` | `internal/http/task_handler.go` | `notifuse-admin tasks:execute` | — |
-| * | `/api/tasks.get` | `internal/http/task_handler.go` | `notifuse tasks:get` | — |
-| * | `/api/tasks.list` | `internal/http/task_handler.go` | `notifuse tasks:list` | — |
+| * | `/api/tasks.get` | `internal/http/task_handler.go` | `notifuse tasks:get` | `tasks_get` |
+| * | `/api/tasks.list` | `internal/http/task_handler.go` | `notifuse tasks:list` | `tasks_list` |
 | * | `/api/tasks.reset` | `internal/http/task_handler.go` | `notifuse-admin tasks:reset` | — |
 | * | `/api/tasks.trigger` | `internal/http/task_handler.go` | `notifuse-admin tasks:trigger` | — |
-| * | `/api/templateBlocks.create` | `internal/http/template_block_handler.go` | `notifuse template-blocks:create` | — |
-| * | `/api/templateBlocks.delete` | `internal/http/template_block_handler.go` | `notifuse template-blocks:delete` | — |
-| * | `/api/templateBlocks.get` | `internal/http/template_block_handler.go` | `notifuse template-blocks:get` | — |
-| * | `/api/templateBlocks.list` | `internal/http/template_block_handler.go` | `notifuse template-blocks:list` | — |
-| * | `/api/templateBlocks.update` | `internal/http/template_block_handler.go` | `notifuse template-blocks:update` | — |
+| * | `/api/templateBlocks.create` | `internal/http/template_block_handler.go` | `notifuse template-blocks:create` | `template_blocks_create` |
+| * | `/api/templateBlocks.delete` | `internal/http/template_block_handler.go` | `notifuse template-blocks:delete` | `template_blocks_delete` |
+| * | `/api/templateBlocks.get` | `internal/http/template_block_handler.go` | `notifuse template-blocks:get` | `template_blocks_get` |
+| * | `/api/templateBlocks.list` | `internal/http/template_block_handler.go` | `notifuse template-blocks:list` | `template_blocks_list` |
+| * | `/api/templateBlocks.update` | `internal/http/template_block_handler.go` | `notifuse template-blocks:update` | `template_blocks_update` |
 | * | `/api/templates.compile` | `internal/http/template_handler.go` | `notifuse templates:compile` | `template_preview` |
 | * | `/api/templates.create` | `internal/http/template_handler.go` | `notifuse templates:create`, `notifuse-admin appliquer` | `templates_create` |
 | * | `/api/templates.delete` | `internal/http/template_handler.go` | `notifuse templates:delete` | `templates_delete` |
@@ -484,13 +484,13 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/tenants/{tenantId}/freeze-member` | `internal/http/veridian_handler.go` | `notifuse-admin tenants:freeze-member` | — |
 | POST | `/api/tenants/{tenantId}/unfreeze-member` | `internal/http/veridian_handler.go` | `notifuse-admin tenants:unfreeze-member` | — |
 | * | `/api/timeline.list` | `internal/http/contact_timeline_handler.go` | `notifuse timeline:list` | `contact_timeline` |
-| * | `/api/transactional.create` | `internal/http/transactional_handler.go` | `notifuse transactional:create` | — |
-| * | `/api/transactional.delete` | `internal/http/transactional_handler.go` | `notifuse transactional:delete` | — |
+| * | `/api/transactional.create` | `internal/http/transactional_handler.go` | `notifuse transactional:create` | `transactional_create` |
+| * | `/api/transactional.delete` | `internal/http/transactional_handler.go` | `notifuse transactional:delete` | `transactional_delete` |
 | * | `/api/transactional.get` | `internal/http/transactional_handler.go` | `notifuse transactional:get` | `transactional_get` |
 | * | `/api/transactional.list` | `internal/http/transactional_handler.go` | `notifuse transactional:list` | `transactional_list` |
 | * | `/api/transactional.send` | `internal/http/transactional_handler.go` | `notifuse transactional:send` | `transactional_send` |
-| * | `/api/transactional.testTemplate` | `internal/http/transactional_handler.go` | `notifuse transactional:testTemplate` | — |
-| * | `/api/transactional.update` | `internal/http/transactional_handler.go` | `notifuse transactional:update` | — |
+| * | `/api/transactional.testTemplate` | `internal/http/transactional_handler.go` | `notifuse transactional:testTemplate` | `transactional_test_template` |
+| * | `/api/transactional.update` | `internal/http/transactional_handler.go` | `notifuse transactional:update` | `transactional_update` |
 | * | `/api/user.logout` | `internal/http/user_handler.go` | `notifuse-admin session:logout` | — |
 | * | `/api/user.me` | `internal/http/user_handler.go` | `notifuse-admin session:me` | — |
 | * | `/api/user.rootSignin` | `internal/http/user_handler.go` | exemption : Signature root (HMAC serveur) : aucune commande dans la CLI distribuée. Le root-signin vit dans notifuse-admin seul (notifuse_root.py, non distribué). Fiche 71. | — |
@@ -512,7 +512,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/veridian/admin/wipe-test-tenants` | `internal/http/veridian_handler.go` | `notifuse-admin wipe` | — |
 | POST | `/api/veridian/contacts.intake` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:intake` | `contacts_import` |
 | GET POST | `/api/veridian/contacts.providerBreakdown` | `internal/http/veridian_contact_breakdown_handler.go` | `notifuse breakdown` | `contacts_by_provider` |
-| POST | `/api/veridian/contacts.state` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:state` | — |
+| POST | `/api/veridian/contacts.state` | `internal/veridian/reservoir/handler.go` | `notifuse contacts:state` | `contacts_state` |
 | POST | `/api/veridian/csp-report` | `internal/http/veridian_csp_report.go` | exemption : Rapports de violation CSP envoyés par les navigateurs (report-uri, report-to), sans authentification. Rien à commander : se lit dans le journal csp_violation (obs search). VER-265. | — |
 | GET POST | `/api/veridian/decisions.list` | `internal/http/veridian_queue_explain_handler.go` | `notifuse logs:decisions`, `notifuse queue:explain`, `notifuse-admin logs:alternance` | `sending_decisions` |
 | POST | `/api/veridian/emailProfiles.create` | `internal/http/veridian_email_profile_create_handler.go` | `notifuse profiles:create`, `notifuse-admin appliquer` | — |
@@ -520,18 +520,18 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/veridian/emailProfiles.pause` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:pause` | — |
 | POST | `/api/veridian/emailProfiles.resume` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:resume` | — |
 | POST | `/api/veridian/emailProfiles.setUsage` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:set-usage` | — |
-| GET POST | `/api/veridian/emailProfiles.usage` | `internal/http/veridian_email_profile_usage_handler.go` | `notifuse veridian:email-profile-usage` | — |
+| GET POST | `/api/veridian/emailProfiles.usage` | `internal/http/veridian_email_profile_usage_handler.go` | `notifuse veridian:email-profile-usage` | `email_profiles_usage` |
 | POST | `/api/veridian/emailProfiles.verify` | `internal/http/veridian_email_profile_verify_handler.go` | `notifuse integrations:verify` | — |
-| POST | `/api/veridian/folders.create` | `internal/veridian/folders/api/handler.go` | `notifuse folders:create` | — |
-| POST | `/api/veridian/folders.delete` | `internal/veridian/folders/api/handler.go` | `notifuse folders:delete` | — |
-| GET POST | `/api/veridian/folders.list` | `internal/veridian/folders/api/handler.go` | `notifuse folders:list` | — |
-| POST | `/api/veridian/folders.move` | `internal/veridian/folders/api/handler.go` | `notifuse folders:move` | — |
-| POST | `/api/veridian/folders.rename` | `internal/veridian/folders/api/handler.go` | `notifuse folders:rename` | — |
-| POST | `/api/veridian/folders.reorder` | `internal/veridian/folders/api/handler.go` | `notifuse folders:reorder` | — |
+| POST | `/api/veridian/folders.create` | `internal/veridian/folders/api/handler.go` | `notifuse folders:create` | `folders_create` |
+| POST | `/api/veridian/folders.delete` | `internal/veridian/folders/api/handler.go` | `notifuse folders:delete` | `folders_delete` |
+| GET POST | `/api/veridian/folders.list` | `internal/veridian/folders/api/handler.go` | `notifuse folders:list` | `folders_list` |
+| POST | `/api/veridian/folders.move` | `internal/veridian/folders/api/handler.go` | `notifuse folders:move` | `folders_move` |
+| POST | `/api/veridian/folders.rename` | `internal/veridian/folders/api/handler.go` | `notifuse folders:rename` | `folders_rename` |
+| POST | `/api/veridian/folders.reorder` | `internal/veridian/folders/api/handler.go` | `notifuse folders:reorder` | `folders_reorder` |
 | * | `/api/veridian/hub-discovery/me` | `internal/http/veridian_hub_discovery_handler.go` | `notifuse-admin veridian:hub-discovery-me` | — |
 | GET | `/api/veridian/ia/etat` | `internal/veridian/iafils/capability.go` | `notifuse-admin ia:etat` | — |
-| GET | `/api/veridian/liens.rapport` | `internal/veridian/liensclics/rapport.go` | `notifuse liens:rapport` | — |
-| * | `/api/veridian/lists.move` | `internal/veridian/folders/api/handler.go` | `notifuse lists:move` | — |
+| GET | `/api/veridian/liens.rapport` | `internal/veridian/liensclics/rapport.go` | `notifuse liens:rapport` | `liens_rapport` |
+| * | `/api/veridian/lists.move` | `internal/veridian/folders/api/handler.go` | `notifuse lists:move` | `lists_move` |
 | POST | `/api/veridian/mail.access.create` | `internal/veridian/boxaccess/boxapi/boxapi.go` | `notifuse-admin mail:access-create` | — |
 | GET | `/api/veridian/mail.access.list` | `internal/veridian/boxaccess/boxapi/boxapi.go` | `notifuse-admin mail:access`, `notifuse-admin mail:access-guide` | `mail_access_settings` |
 | GET | `/api/veridian/mail.access.profile` | `internal/veridian/boxaccess/boxapi/setup.go` | `notifuse-admin mail:access-profile` | — |
@@ -542,11 +542,11 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/veridian/mail.access.test` | `internal/veridian/boxaccess/boxapi/setup.go` | `notifuse-admin mail:access-test` | — |
 | * | `/api/veridian/mail.drafts.candidates` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:draft-candidates` | `mail_replies_to_draft` |
 | POST | `/api/veridian/mail.drafts.create` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:draft-reply` | `mail_draft_reply` |
-| POST | `/api/veridian/mail.drafts.delete` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:draft-delete` | — |
+| POST | `/api/veridian/mail.drafts.delete` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:draft-delete` | `mail_drafts_delete` |
 | * | `/api/veridian/mail.drafts.list` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:drafts` | `mail_drafts` |
 | * | `/api/veridian/mail.drafts.settings.get` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:draft-settings` | `mail_draft_instructions` |
 | POST | `/api/veridian/mail.drafts.settings.set` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:draft-settings` | — |
-| GET | `/api/veridian/mail.events` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:events` | — |
+| GET | `/api/veridian/mail.events` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:events` | `mail_events` |
 | GET | `/api/veridian/mail.export` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse-admin mail:export` | — |
 | * | `/api/veridian/mail.mailboxes.list` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:boxes` | `mailboxes_list` |
 | * | `/api/veridian/mail.messages.attachment` | `internal/veridian/mailbox/mailapi/handler.go` | `notifuse mail:attachment` | — |
@@ -566,7 +566,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | GET POST | `/api/veridian/messages.reputationStatus` | `internal/http/veridian_reputation_status_handler.go` | `notifuse veridian:reputation-status` | `reputation_status` |
 | GET | `/api/veridian/mode` | `internal/http/veridian_handler.go` | `notifuse-admin veridian:mode` | — |
 | GET | `/api/veridian/organisation` | `internal/veridian/organisation/capability.go` | `notifuse-admin organisation:get` | — |
-| * | `/api/veridian/policy.get` | `internal/veridian/policy/handler.go` | `notifuse policy:show` | — |
+| * | `/api/veridian/policy.get` | `internal/veridian/policy/handler.go` | `notifuse policy:show` | `policy_get` |
 | * | `/api/veridian/policy.priority.clear` | `internal/veridian/policy/handler.go` | `notifuse policy:priority` | — |
 | * | `/api/veridian/policy.priority.list` | `internal/veridian/policy/handler.go` | `notifuse policy:priority` | — |
 | * | `/api/veridian/policy.priority.set` | `internal/veridian/policy/handler.go` | `notifuse policy:priority` | — |
@@ -578,22 +578,22 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | GET | `/api/veridian/queue.entries` | `internal/http/veridian_queue_entries_handler.go` | `notifuse queue:entries` | `queue_entries` |
 | GET POST | `/api/veridian/queue.explain` | `internal/http/veridian_queue_explain_handler.go` | `notifuse queue:explain` | `sending_queue` |
 | POST | `/api/veridian/queue.recompute` | `internal/http/veridian_queue_explain_handler.go` | `notifuse queue:recompute` | — |
-| GET POST | `/api/veridian/reconcile.report` | `internal/veridian/reconcile/handler.go` | `notifuse reconcile:report` | — |
-| POST | `/api/veridian/reconcile.resolve` | `internal/veridian/reconcile/handler.go` | `notifuse reconcile:resolve` | — |
-| POST | `/api/veridian/reconcile.run` | `internal/veridian/reconcile/handler.go` | `notifuse reconcile:run` | — |
+| GET POST | `/api/veridian/reconcile.report` | `internal/veridian/reconcile/handler.go` | `notifuse reconcile:report` | `reconcile_report` |
+| POST | `/api/veridian/reconcile.resolve` | `internal/veridian/reconcile/handler.go` | `notifuse reconcile:resolve` | `reconcile_resolve` |
+| POST | `/api/veridian/reconcile.run` | `internal/veridian/reconcile/handler.go` | `notifuse reconcile:run` | `reconcile_run` |
 | POST | `/api/veridian/reservoir.activate` | `internal/veridian/reservoir/handler.go` | `notifuse reservoir:activate` | `reservoir_activate` |
-| GET | `/api/veridian/reservoir.lists` | `internal/veridian/reservoir/handler.go` | `notifuse reservoir:lists` | — |
+| GET | `/api/veridian/reservoir.lists` | `internal/veridian/reservoir/handler.go` | `notifuse reservoir:lists` | `reservoir_lists` |
 | GET | `/api/veridian/reservoir.summary` | `internal/veridian/reservoir/handler.go` | `notifuse reservoir:status` | `reservoirs_status` |
-| * | `/api/veridian/segments.move` | `internal/veridian/folders/api/handler.go` | `notifuse segments:move` | — |
-| POST | `/api/veridian/sendingDomains.create` | `internal/veridian/domauth/api.go` | `notifuse domains:add` | — |
-| POST | `/api/veridian/sendingDomains.delete` | `internal/veridian/domauth/api.go` | `notifuse domains:delete` | — |
-| GET | `/api/veridian/sendingDomains.list` | `internal/veridian/domauth/api.go` | `notifuse domains` | — |
-| POST | `/api/veridian/sendingDomains.verify` | `internal/veridian/domauth/api.go` | `notifuse domains:verify` | — |
+| * | `/api/veridian/segments.move` | `internal/veridian/folders/api/handler.go` | `notifuse segments:move` | `segments_move` |
+| POST | `/api/veridian/sendingDomains.create` | `internal/veridian/domauth/api.go` | `notifuse domains:add` | `sending_domains_create` |
+| POST | `/api/veridian/sendingDomains.delete` | `internal/veridian/domauth/api.go` | `notifuse domains:delete` | `sending_domains_delete` |
+| GET | `/api/veridian/sendingDomains.list` | `internal/veridian/domauth/api.go` | `notifuse domains` | `sending_domains_list` |
+| POST | `/api/veridian/sendingDomains.verify` | `internal/veridian/domauth/api.go` | `notifuse domains:verify` | `sending_domains_verify` |
 | * | `/api/veridian/stock.config` | `internal/veridian/policy/handler.go` | `notifuse stock:config` | — |
 | * | `/api/veridian/stock.config.set` | `internal/veridian/policy/handler.go` | `notifuse stock:config` | — |
 | * | `/api/veridian/stock.overview` | `internal/veridian/policy/handler.go` | `notifuse stock:overview` | `stock_overview` |
 | GET POST | `/api/veridian/templates.deliverabilityScore` | `internal/http/veridian_deliverability_score_handler.go` | `notifuse veridian:deliverability-score` | `deliverability_score` |
-| * | `/api/veridian/templates.move` | `internal/veridian/folders/api/handler.go` | `notifuse templates:move` | — |
+| * | `/api/veridian/templates.move` | `internal/veridian/folders/api/handler.go` | `notifuse templates:move` | `templates_move` |
 | * | `/api/veridian/workspaces.inviteMember` | `internal/http/veridian_invite_member_handler.go` | `notifuse-admin members:invite`, `notifuse-admin veridian:invite-member` | — |
 | POST | `/api/veridian/workspaces/{tenantId}/attach-member` | `internal/http/veridian_handler.go` | `notifuse-admin veridian:workspaces-attach-member` | — |
 | GET | `/api/version` | `internal/http/veridian_handler.go` | `notifuse-admin version` | — |
@@ -632,9 +632,9 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 
 ## Ce que `veridian notifuse` n'ouvre pas encore
 
-186 routes sont ouvertes au client par `notifuse` (clé API) ; 80 le sont aussi par un outil MCP, donc par `veridian notifuse`. Les 106 autres attendent leur outil :
+184 routes sont ouvertes au client par `notifuse` (clé API) ; 144 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
 
-`/api/automations.enroll`, `/api/automations.resetContact`, `/api/blogCategories.create`, `/api/blogCategories.delete`, `/api/blogCategories.get`, `/api/blogCategories.list`, `/api/blogCategories.update`, `/api/blogPosts.create`, `/api/blogPosts.delete`, `/api/blogPosts.get`, `/api/blogPosts.list`, `/api/blogPosts.publish`, `/api/blogPosts.unpublish`, `/api/blogPosts.update`, `/api/blogThemes.create`, `/api/blogThemes.get`, `/api/blogThemes.getPublished`, `/api/blogThemes.list`, `/api/blogThemes.publish`, `/api/blogThemes.update`, `/api/broadcasts.cancel`, `/api/broadcasts.pause`, `/api/broadcasts.refreshGlobalFeed`, `/api/broadcasts.resume`, `/api/broadcasts.schedule`, `/api/broadcasts.selectWinner`, `/api/broadcasts.sendToIndividual`, `/api/broadcasts.testRecipientFeed`, `/api/contactLists.getByIDs`, `/api/contactLists.getContactsByList`, `/api/contacts.import`, `/api/customEvents.get`, `/api/customEvents.import`, `/api/customEvents.upsert`, `/api/lists.get`, `/api/lists.subscribe`, `/api/tasks.get`, `/api/tasks.list`, `/api/templateBlocks.create`, `/api/templateBlocks.delete`, `/api/templateBlocks.get`, `/api/templateBlocks.list`, `/api/templateBlocks.update`, `/api/tenants/{id}/status`, `/api/transactional.create`, `/api/transactional.delete`, `/api/transactional.testTemplate`, `/api/transactional.update`, `/api/veridian/admin/email-integration.verify`, `/api/veridian/contacts.state`, `/api/veridian/emailProfiles.create`, `/api/veridian/emailProfiles.pause`, `/api/veridian/emailProfiles.resume`, `/api/veridian/emailProfiles.setUsage`, `/api/veridian/emailProfiles.usage`, `/api/veridian/emailProfiles.verify`, `/api/veridian/folders.create`, `/api/veridian/folders.delete`, `/api/veridian/folders.list`, `/api/veridian/folders.move`, `/api/veridian/folders.rename`, `/api/veridian/folders.reorder`, `/api/veridian/liens.rapport`, `/api/veridian/lists.move`, `/api/veridian/mail.drafts.delete`, `/api/veridian/mail.drafts.settings.set`, `/api/veridian/mail.events`, `/api/veridian/mail.messages.attachment`, `/api/veridian/mail.messages.raw`, `/api/veridian/mail.messages.reply`, `/api/veridian/mail.messages.send`, `/api/veridian/policy.get`, `/api/veridian/policy.priority.clear`, `/api/veridian/policy.priority.list`, `/api/veridian/policy.priority.set`, `/api/veridian/policy.reset`, `/api/veridian/policy.set`, `/api/veridian/queue.cancel`, `/api/veridian/queue.recompute`, `/api/veridian/reconcile.report`, `/api/veridian/reconcile.resolve`, `/api/veridian/reconcile.run`, `/api/veridian/reservoir.lists`, `/api/veridian/segments.move`, `/api/veridian/sendingDomains.create`, `/api/veridian/sendingDomains.delete`, `/api/veridian/sendingDomains.list`, `/api/veridian/sendingDomains.verify`, `/api/veridian/stock.config`, `/api/veridian/stock.config.set`, `/api/veridian/templates.move`, `/api/webhookSubscriptions.create`, `/api/webhookSubscriptions.delete`, `/api/webhookSubscriptions.deliveries`, `/api/webhookSubscriptions.eventTypes`, `/api/webhookSubscriptions.get`, `/api/webhookSubscriptions.list`, `/api/webhookSubscriptions.regenerateSecret`, `/api/webhookSubscriptions.test`, `/api/webhookSubscriptions.toggle`, `/api/webhookSubscriptions.update`, `/api/workspaces.createIntegration`, `/api/workspaces.get`, `/api/workspaces.listAPIKeys`, `/api/workspaces.members`, `/api/workspaces.updateIntegration`
+`/api/automations.enroll`, `/api/automations.resetContact`, `/api/broadcasts.resume`, `/api/broadcasts.schedule`, `/api/broadcasts.selectWinner`, `/api/broadcasts.sendToIndividual`, `/api/veridian/emailProfiles.create`, `/api/veridian/emailProfiles.pause`, `/api/veridian/emailProfiles.resume`, `/api/veridian/emailProfiles.setUsage`, `/api/veridian/emailProfiles.verify`, `/api/veridian/mail.drafts.settings.set`, `/api/veridian/mail.messages.attachment`, `/api/veridian/mail.messages.raw`, `/api/veridian/mail.messages.reply`, `/api/veridian/mail.messages.send`, `/api/veridian/policy.priority.clear`, `/api/veridian/policy.priority.list`, `/api/veridian/policy.priority.set`, `/api/veridian/policy.reset`, `/api/veridian/policy.set`, `/api/veridian/queue.cancel`, `/api/veridian/queue.recompute`, `/api/veridian/stock.config`, `/api/veridian/stock.config.set`, `/api/webhookSubscriptions.create`, `/api/webhookSubscriptions.delete`, `/api/webhookSubscriptions.deliveries`, `/api/webhookSubscriptions.eventTypes`, `/api/webhookSubscriptions.get`, `/api/webhookSubscriptions.list`, `/api/webhookSubscriptions.regenerateSecret`, `/api/webhookSubscriptions.test`, `/api/webhookSubscriptions.toggle`, `/api/webhookSubscriptions.update`, `/api/workspaces.createIntegration`, `/api/workspaces.get`, `/api/workspaces.listAPIKeys`, `/api/workspaces.members`, `/api/workspaces.updateIntegration`
 
 ## Outils MCP (`veridian notifuse <outil>`)
 
@@ -654,16 +654,40 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `automations_list` | non | `GET /api/automations.list` | Liste les sequences (automatisations) : statut, declencheur, compteurs. |
 | `automations_pause` | oui | `POST /api/automations.pause` | Met une sequence en pause : plus rien ne part, les mails en file attendent. |
 | `automations_update` | oui | `POST /api/automations.update` | Modifie une sequence encore en brouillon. |
+| `blog_categories_create` | oui | `POST /api/blogCategories.create` | Crée les catégories du blog. |
+| `blog_categories_delete` | oui | `POST /api/blogCategories.delete` | Supprime les catégories du blog. |
+| `blog_categories_get` | non | `GET /api/blogCategories.get` | Lit les catégories du blog. |
+| `blog_categories_list` | non | `GET /api/blogCategories.list` | Liste les catégories du blog. |
+| `blog_categories_update` | oui | `POST /api/blogCategories.update` | Met à jour les catégories du blog. |
+| `blog_posts_create` | oui | `POST /api/blogPosts.create` | Crée les articles du blog. |
+| `blog_posts_delete` | oui | `POST /api/blogPosts.delete` | Supprime les articles du blog. |
+| `blog_posts_get` | non | `GET /api/blogPosts.get` | Lit les articles du blog. |
+| `blog_posts_list` | non | `GET /api/blogPosts.list` | Liste les articles du blog. |
+| `blog_posts_publish` | oui | `POST /api/blogPosts.publish` | Publie les articles du blog. |
+| `blog_posts_unpublish` | oui | `POST /api/blogPosts.unpublish` | Dépublie les articles du blog. |
+| `blog_posts_update` | oui | `POST /api/blogPosts.update` | Met à jour les articles du blog. |
+| `blog_themes_create` | oui | `POST /api/blogThemes.create` | Crée les thèmes du blog. |
+| `blog_themes_get` | non | `GET /api/blogThemes.get` | Lit les thèmes du blog. |
+| `blog_themes_get_published` | non | `GET /api/blogThemes.getPublished` | Lit la version publiée de les thèmes du blog. |
+| `blog_themes_list` | non | `GET /api/blogThemes.list` | Liste les thèmes du blog. |
+| `blog_themes_publish` | oui | `POST /api/blogThemes.publish` | Publie les thèmes du blog. |
+| `blog_themes_update` | oui | `POST /api/blogThemes.update` | Met à jour les thèmes du blog. |
 | `broadcast_stats` | non | `GET /api/messages.broadcastStats` | Resultats d'une campagne : envoyes, livres, ouverts, cliques, rebonds, desinscrits. |
 | `broadcast_test_results` | non | `GET /api/broadcasts.getTestResults` | Resultats du test A/B d'une campagne. |
+| `broadcasts_cancel` | oui | `POST /api/broadcasts.cancel` | Annule une campagne planifiée ou en cours. |
 | `broadcasts_create` | oui | `POST /api/broadcasts.create` | Prepare une campagne en BROUILLON : rien ne part. |
 | `broadcasts_delete` | oui | `POST /api/broadcasts.delete` | Supprime une campagne (refuse si elle part). |
 | `broadcasts_get` | non | `GET /api/broadcasts.get` | Lit une campagne par son id. |
 | `broadcasts_list` | non | `GET /api/broadcasts.list` | Liste les campagnes (broadcasts). |
+| `broadcasts_pause` | oui | `POST /api/broadcasts.pause` | Met une campagne en cours en pause. |
+| `broadcasts_refresh_global_feed` | non | `POST /api/broadcasts.refreshGlobalFeed` | Rafraîchit le flux de données global d'une campagne (contenu dynamique). |
+| `broadcasts_test_recipient_feed` | non | `POST /api/broadcasts.testRecipientFeed` | Essaie le flux de données d'une campagne pour un destinataire, sans envoyer. |
 | `broadcasts_update` | oui | `POST /api/broadcasts.update` | Modifie une campagne encore en brouillon. |
 | `contact_events` | non | `GET /api/customEvents.list` | Evenements metier d'un contact (commande, paiement, inscription). |
 | `contact_get_by_external_id` | non | `GET /api/contacts.getByExternalID` | Lit un contact par son identifiant externe. |
 | `contact_lists` | non | `GET /api/contactLists.getListsByContact` | Listes d'un contact et son statut dans chacune. |
+| `contact_lists_get_by_ids` | non | `GET /api/contactLists.getByIDs` | Statut d'un contact dans une liste précise. |
+| `contact_lists_get_contacts_by_list` | non | `GET /api/contactLists.getContactsByList` | Contacts d'une liste (avec statut) |
 | `contact_timeline` | non | `GET /api/timeline.list` | Chronologie d'un contact : inscriptions, mails, ouvertures, sequences, evenements. |
 | `contact_unsubscribe` | oui | `POST /api/contactLists.updateStatus` | Desinscrit un contact d'une liste (il ne recevra plus rien de commercial). Une sequence declenchee par la desinscription peut demarrer. Pour inscrire : contacts_import. |
 | `contacts_by_provider` | non | `GET /api/veridian/contacts.providerBreakdown` | Repartition des contacts par fournisseur de messagerie (Google, Microsoft, OVH...). |
@@ -671,21 +695,39 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `contacts_delete` | oui | `POST /api/contacts.delete` | Supprime definitivement un contact par son adresse. |
 | `contacts_get_by_email` | non | `GET /api/contacts.getByEmail` | Lit un contact par son adresse. |
 | `contacts_import` | oui | `POST /api/veridian/contacts.intake` | Importe jusqu'a 1000 contacts : dedoublonne par email, SIREN et domaine, ecarte desinscrits, rebonds et plaintes, inscrit aux listes. Commence par dry_run=true. Refuse de demarrer une sequence active sauf allow_triggers=true. |
+| `contacts_import_brut` | oui | `POST /api/contacts.import` | Importe des contacts tels quels (sans dédoublonnage ; préférer contacts_import). |
 | `contacts_list` | non | `GET /api/contacts.list` | Liste les contacts de l'espace (filtre email, liste). |
+| `contacts_state` | non | `POST /api/veridian/contacts.state` | État de 1 à 50 contacts : listes, désinscrit ou rebond, séquences en cours, dernier envoi. |
 | `contacts_upsert` | oui | `POST /api/contacts.upsert` | Cree ou met a jour un contact (email obligatoire). Une sequence qui se declenche a la creation peut demarrer. |
+| `custom_events_get` | non | `GET /api/customEvents.get` | Détail d'un custom event. |
+| `custom_events_import` | oui | `POST /api/customEvents.import` | Import batch de custom events. |
+| `custom_events_upsert` | oui | `POST /api/customEvents.upsert` | Crée ou met à jour un événement personnalisé d'un contact. |
 | `deliverability_score` | non | `POST /api/veridian/templates.deliverabilityScore` | Note la delivrabilite d'un texte : mots a risque, liens, mise en forme. |
 | `delivery_events` | non | `GET /api/inboundWebhookEvents.list` | Evenements de livraison recus des fournisseurs : livre, rebond, plainte. |
+| `email_profiles_usage` | non | `GET /api/veridian/emailProfiles.usage` | Usage de chaque profil d'envoi de l'espace (commercial, transactionnel, hors service). |
 | `engagement_by_provider` | non | `GET /api/veridian/messages.engagementByClass` | Ouvertures, clics, rebonds et plaintes par fournisseur destinataire. |
+| `folders_create` | oui | `POST /api/veridian/folders.create` | Crée un dossier. |
+| `folders_delete` | oui | `POST /api/veridian/folders.delete` | Supprime un dossier ; ne supprime jamais un objet. |
+| `folders_list` | non | `GET /api/veridian/folders.list` | Arbre des dossiers d'un genre (dossiers, compteurs, objets) ; range d'après leur nom les objets créés à l'ancienne. |
+| `folders_move` | oui | `POST /api/veridian/folders.move` | Déplace un dossier et son contenu. |
+| `folders_rename` | oui | `POST /api/veridian/folders.rename` | Renomme un dossier ; le nom « chemin complet » de chaque objet dessous suit. |
+| `folders_reorder` | oui | `POST /api/veridian/folders.reorder` | Fixe l'ordre des enfants d'un dossier : ceux listés passent en tête, dans l'ordre donné. |
+| `liens_rapport` | non | `GET /api/veridian/liens.rapport` | Clics par lien d'un envoi : clics totaux et cliqueurs uniques par URL (messages:read) |
 | `list_remove_contact` | oui | `POST /api/contactLists.removeContact` | Retire un contact actif d'une liste (un desinscrit y reste : sa volonte ne s'efface pas). |
 | `list_stats` | non | `GET /api/lists.stats` | Effectifs d'une liste par statut. |
 | `lists_create` | oui | `POST /api/lists.create` | Cree une liste (par exemple une liste de reserve). |
 | `lists_delete` | oui | `POST /api/lists.delete` | Supprime une liste (refuse si elle porte des desinscrits, des rebonds ou des plaintes). |
+| `lists_get` | non | `GET /api/lists.get` | Détail d'une liste. |
 | `lists_list` | non | `GET /api/lists.list` | Liste les listes de diffusion. |
+| `lists_move` | oui | `POST /api/veridian/lists.move` | Range des lists dans un dossier (le nom « A / B / C » stocké suit) |
+| `lists_subscribe` | oui | `POST /api/lists.subscribe` | Abonne un contact à des listes. |
 | `lists_update` | oui | `POST /api/lists.update` | Renomme ou decrit une liste. |
 | `mail_access_settings` | non | `GET /api/veridian/mail.access.list` | Reglages a saisir dans un client mail (Thunderbird, iPhone...) pour une boite : identifiant, serveur, port et securite IMAP et SMTP, les acces de l'espace et leur etat, et le chemin de l'ecran Reglages > Acces aux boites mail. Le mot de passe n'est jamais rendu : la personne le cree ou le regenere a l'ecran. |
 | `mail_draft_instructions` | non | `GET /api/veridian/mail.drafts.settings.get` | Consignes de rédaction de la boîte (ou de l'espace) : ton, longueur, offre, signature, interdits, cas où préparer un brouillon, consignes libres. À lire AVANT chaque mail_draft_reply. |
 | `mail_draft_reply` | oui | `POST /api/veridian/mail.drafts.create` | PRÉPARE un brouillon de réponse à un mail reçu, dans son fil, dans le dossier Brouillons de la boîte qui l'a reçu (la personne le relit, puis l'envoie). N'envoie JAMAIS rien. Lire d'abord mail_draft_instructions : ton, longueur, signature et interdits de l'espace. Un seul brouillon par message reçu. |
 | `mail_drafts` | non | `GET /api/veridian/mail.drafts.list` | Brouillons préparés et en attente de relecture : id, origine (ia ou humain), fil, destinataire, objet, extrait. |
+| `mail_drafts_delete` | oui | `POST /api/veridian/mail.drafts.delete` | Supprime un brouillon (définitif ; n'efface ni le message reçu ni l'envoi) |
+| `mail_events` | non | `GET /api/veridian/mail.events` | Flux des nouveaux messages. |
 | `mail_get` | non | `GET /api/veridian/mail.messages.get` | Un message entier : en-tetes, texte, pieces jointes (noms), rebond explique. |
 | `mail_list` | non | `GET /api/veridian/mail.messages.list` | Messages recus et envoyes, du plus recent au plus ancien. Reponses de prospects : kind=reply_human ; with_text=true rend le texte de chacun (lecture en masse). |
 | `mail_mark` | oui | `POST /api/veridian/mail.messages.update` | Marque un message traite ou a traiter, ou pose ses libelles. N'envoie rien. |
@@ -695,10 +737,15 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `mail_threads` | non | `GET /api/veridian/mail.threads.list` | Conversations d'un contact. |
 | `mailboxes_list` | non | `GET /api/veridian/mail.mailboxes.list` | Boites de l'espace : adresse, profil, recus, envoyes, a traiter, etat de la lecture. |
 | `messages_list` | non | `GET /api/messages.list` | Journal des messages envoyes (statut, ouverture, rebond). |
+| `policy_get` | non | `GET /api/veridian/policy.get` | Règles d'envoi par classe de fournisseur destinataire : plafond, cadence, chauffe, seuil de ralentissement. |
 | `queue_entries` | non | `GET /api/veridian/queue.entries` | Mails en file, un par un : destinataire, etape, raison de l'attente. |
+| `reconcile_report` | non | `GET /api/veridian/reconcile.report` | Écarts ouverts du réconciliateur, sans rien exécuter. |
+| `reconcile_resolve` | oui | `POST /api/veridian/reconcile.resolve` | Applique, simule ou écarte la réparation proposée d'un écart. |
+| `reconcile_run` | oui | `POST /api/veridian/reconcile.run` | Recoupe statuts, compteurs, classes et stock avec la réalité ; chaque écart est expliqué avec sa réparation. |
 | `replies_stats` | non | `GET /api/veridian/messages.replyStats` | Nombre de reponses de prospects. |
 | `reputation_status` | non | `GET /api/veridian/messages.reputationStatus` | Sante des envois : rebonds et plaintes recents, alertes. |
 | `reservoir_activate` | oui | `POST /api/veridian/reservoir.activate` | Fait entrer un lot de contacts dans une sequence ACTIVE (donc ENVOIE, dans la limite quotidienne). Ecarte les bloques, ceux deja contactes ou deja en sequence. Commence par dry_run=true. |
+| `reservoir_lists` | non | `GET /api/veridian/reservoir.lists` | Listes où verser un lot, et celles qui démarrent une séquence active (lists:read) |
 | `reservoirs_status` | non | `GET /api/veridian/reservoir.summary` | Etat des reservoirs (listes) : total, activables, et pourquoi pas les autres (desinscrits, rebonds, plaintes, deja repondu, deja contactes, deja en sequence). |
 | `segment_contacts` | non | `GET /api/segments.contacts` | Contacts d'un segment, pagines. Un segment se recalcule seul d'apres ses regles : on n'y ajoute personne a la main. Segment neuf ou recalcule : attendre status=active dans segment_get, sinon la liste est partielle (mesure le 26/11 : 0 puis 24 contacts en 4 s). |
 | `segment_get` | non | `GET /api/segments.get` | Lit un segment et ses regles. |
@@ -707,19 +754,36 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `segments_create` | oui | `POST /api/segments.create` | Cree un segment a partir de regles (essaie d'abord segment_preview). |
 | `segments_delete` | oui | `POST /api/segments.delete` | Supprime un segment. |
 | `segments_list` | non | `GET /api/segments.list` | Liste les segments de contacts. |
+| `segments_move` | oui | `POST /api/veridian/segments.move` | Range des segments dans un dossier (le nom « A / B / C » stocké suit) |
 | `segments_update` | oui | `POST /api/segments.update` | Change les regles d'un segment : une sequence qui se declenche sur ce segment peut demarrer. |
 | `sending_decisions` | non | `GET /api/veridian/decisions.list` | Pourquoi un mail est parti, a ete reporte ou ecarte : journal des decisions d'envoi. |
+| `sending_domains_create` | oui | `POST /api/veridian/sendingDomains.create` | Déclare un domaine d'envoi : génère sa clé DKIM et rend les enregistrements à publier. |
+| `sending_domains_delete` | oui | `POST /api/veridian/sendingDomains.delete` | Retire un domaine d'envoi et sa clé (plus de signature) |
+| `sending_domains_list` | non | `GET /api/veridian/sendingDomains.list` | Domaines d'envoi : statut, verdict DKIM/SPF/DMARC et enregistrements DNS à publier. |
+| `sending_domains_verify` | oui | `POST /api/veridian/sendingDomains.verify` | Relit le DNS du domaine (DKIM, SPF, DMARC) ; DKIM conforme = vérifié, signature active. |
 | `sending_queue` | non | `GET /api/veridian/queue.explain` | Pourquoi des mails attendent : file d'envoi groupee par raison. |
 | `sending_quota` | non | `GET /api/veridian/emailProfiles.overview` | Quota d'envoi du jour par profil : plafond, envoyes, restants, ce qui limite, fenetre horaire, alertes. |
 | `sending_stats` | non | `GET /api/veridian/prospection.stats` | Statistiques de prospection par sequence et par etape : envoyes, en file, reponses, sorties. |
 | `stock_overview` | non | `GET /api/veridian/stock.overview` | Reserve et inscrits par fournisseur : jours de prospection restants, classes a reapprovisionner. |
 | `stock_suggest` | non | `GET /api/veridian/policy.suggest-enrollment` | Combien de contacts de la reserve activer par fournisseur pour N jours sans depasser les plafonds. N'inscrit personne. |
+| `tasks_get` | non | `GET /api/tasks.get` | Lit les tâches de fond. |
+| `tasks_list` | non | `GET /api/tasks.list` | Liste les tâches de fond. |
+| `template_blocks_create` | oui | `POST /api/templateBlocks.create` | Crée les blocs de modèle réutilisables. |
+| `template_blocks_delete` | oui | `POST /api/templateBlocks.delete` | Supprime les blocs de modèle réutilisables. |
+| `template_blocks_get` | non | `GET /api/templateBlocks.get` | Lit les blocs de modèle réutilisables. |
+| `template_blocks_list` | non | `GET /api/templateBlocks.list` | Liste les blocs de modèle réutilisables. |
+| `template_blocks_update` | oui | `POST /api/templateBlocks.update` | Met à jour les blocs de modèle réutilisables. |
 | `template_preview` | non | `POST /api/templates.compile` | Rend un modele en HTML avec des donnees d'essai, sans l'enregistrer. |
 | `templates_create` | oui | `POST /api/templates.create` | Cree un modele d'e-mail (jamais transactionnel). |
 | `templates_delete` | oui | `POST /api/templates.delete` | Supprime un modele d'e-mail. |
 | `templates_get` | non | `GET /api/templates.get` | Lit un modele d'e-mail par son id. |
 | `templates_list` | non | `GET /api/templates.list` | Liste les modeles d'e-mail. |
+| `templates_move` | oui | `POST /api/veridian/templates.move` | Range des templates dans un dossier (le nom « A / B / C » stocké suit) |
 | `templates_update` | oui | `POST /api/templates.update` | Modifie un modele : les mails deja en file et les sequences en cours partiront avec le nouveau texte. |
+| `transactional_create` | oui | `POST /api/transactional.create` | Crée une notification. |
+| `transactional_delete` | oui | `POST /api/transactional.delete` | Supprime une notification. |
 | `transactional_get` | non | `GET /api/transactional.get` | Lit une notification transactionnelle par son id. |
 | `transactional_list` | non | `GET /api/transactional.list` | Liste les notifications transactionnelles. |
 | `transactional_send` | oui | `POST /api/transactional.send` | ENVOIE un e-mail transactionnel reel a un contact. |
+| `transactional_test_template` | oui | `POST /api/transactional.testTemplate` | ENVOIE un vrai mail. Envoie un essai d'une notification transactionnelle à une adresse. |
+| `transactional_update` | oui | `POST /api/transactional.update` | Met à jour une notification transactionnelle. |

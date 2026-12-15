@@ -114,6 +114,33 @@ class GardeCliApiDoc(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("outil(s) MCP sans description : lists_list", out)
 
+    def test_route_client_sans_outil_mcp(self):
+        # L'outil de lists.subscribe retiré : `veridian notifuse` ne l'ouvre plus, le cliquet doit rougir.
+        f = os.path.join(self.d, "internal/veridian/mcp/tools_client.go")
+        with open(f, encoding="utf-8") as h:
+            lignes = h.read().split("\n")
+        i = next(k for k, l in enumerate(lignes) if 'Name: "lists_subscribe"' in l)
+        del lignes[i:i + 2]
+        with open(f, "w", encoding="utf-8") as h:
+            h.write("\n".join(lignes))
+        rc, out = jouer(self.d)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("route(s) client SANS outil MCP", out)
+        self.assertIn("/api/lists.subscribe", out)
+
+    def test_liste_restante_qui_ne_retrecit_pas(self):
+        with open(os.path.join(self.d, "scripts/veridian/veridian-notifuse-restant.txt"), "a", encoding="utf-8") as h:
+            h.write("/api/contacts.list\n")
+        rc, out = jouer(self.d)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ne fait que rétrécir", out)
+
+    def test_outil_mcp_vers_route_disparue(self):
+        remplacer(self.d, "internal/veridian/mcp/tools_client.go", 'Path: "/api/lists.subscribe"', 'Path: "/api/lists.disparue"')
+        rc, out = jouer(self.d)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("outil(s) MCP vers une route absente du routeur : lists_subscribe", out)
+
     def test_extraction_suspecte_non_abouti(self):
         shutil.rmtree(os.path.join(self.d, "internal/http"), ignore_errors=True)
         os.makedirs(os.path.join(self.d, "internal/http/agentcli"))

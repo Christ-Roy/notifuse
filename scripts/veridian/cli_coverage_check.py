@@ -186,9 +186,35 @@ def couvre(route, marqueurs):
 
 
 DOC_REL = os.path.join("docs", "API.md")
+RESTANT_REL = "veridian-notifuse-restant.txt"  # à côté de ce script
 
 
-def generer_doc(details, registre, outils, exemptions):
+def routes_client_sans_outil(registre, outils, markers=(), admin_mode=None):
+    """Routes ouvertes au client par `notifuse` qu'aucun outil MCP n'atteint (donc absentes de `veridian notifuse`).
+    Sont exclues les routes qu'une commande client n'emploie qu'en mode admin (ADMIN_MODE_ONLY_ROUTES) et les routes
+    d'administration : elles ne sont pas ouvertes au client."""
+    admin_mode = admin_mode or {}
+    par_outil = {o["route"].split(" ", 1)[1] for o in outils if o["route"]}
+    client = set()
+    for c in registre:
+        if c["mode"] != "client":
+            continue
+        for r in c["routes"]:
+            if r in admin_mode.get(c["nom"], []) or couvre(r, markers):
+                continue
+            client.add(r)
+    return {r for r in client if r not in par_outil}
+
+
+def lire_restant(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {l.split("#", 1)[0].strip() for l in f if l.split("#", 1)[0].strip()}
+    except OSError:
+        return None
+
+
+def generer_doc(details, registre, outils, exemptions, restant=None, hors_client=None):
     """docs/API.md : deux CLI, commandes, routes, outils MCP. Généré, jamais écrit à la main."""
     par_route = {}
     for c in registre:
@@ -228,12 +254,13 @@ def generer_doc(details, registre, outils, exemptions):
         meths = " ".join(sorted(d["methods"]))
         L.append(f"| {meths} | `{route}` | `{', '.join(sorted(d['files']))}` | {couv} | "
                  f"{', '.join(f'`{o}`' for o in sorted(par_outil.get(route, []))) or '—'} |")
-    client_routes = sorted({r for c in registre if c["mode"] == "client" for r in c["routes"]})
-    manque = [r for r in client_routes if r not in par_outil]
+    manque = sorted(restant or [])
+    client_routes = sorted({r for c in registre if c["mode"] == "client" for r in c["routes"]} - set(hors_client or ()))
     L += ["", "## Ce que `veridian notifuse` n'ouvre pas encore", "",
           f"{len(client_routes)} routes sont ouvertes au client par `notifuse` (clé API) ; {len(client_routes) - len(manque)} "
-          f"le sont aussi par un outil MCP, donc par `veridian notifuse`. Les {len(manque)} autres attendent leur outil :", "",
-          ", ".join(f"`{r}`" for r in manque) or "aucune.", ""]
+          f"le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil ({len(manque)}, liste de référence "
+          f"`scripts/veridian/{RESTANT_REL}`, qui ne peut que rétrécir) :", "",
+          ", ".join(f"`{r}`" for r in manque) or "aucune : `veridian notifuse` couvre tout ce que le client peut faire.", ""]
     L += ["## Outils MCP (`veridian notifuse <outil>`)", "",
           "Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la personne dans l'espace.", "",
           "| Outil | Écrit | Route | Description |", "|---|---|---|---|"]
@@ -391,12 +418,38 @@ def check_api_reference(root, agentcli, details, exemptions, ecrire):
         rouge.append("outil(s) MCP sans description : " + ", ".join(muets))
     else:
         ok.append(f"outils MCP : {len(outils)}, tous décrits")
+    # 3 bis. Un outil MCP vise une route qui existe (sinon il échoue chez le client).
+    fantomes = sorted(o["nom"] for o in outils if o["route"] and o["route"].split(" ", 1)[1] not in details)
+    if fantomes:
+        rouge.append("outil(s) MCP vers une route absente du routeur : " + ", ".join(fantomes))
+
+    # 3 ter. Cliquet `veridian notifuse` (Robert 15/12 : CLI client complet, centralisé au Hub). Ensemble de référence
+    # versionné : une route client neuve sans outil MCP est rouge ; une route de la liste qui a trouvé son outil (ou qui a
+    # disparu) doit en sortir. La liste ne peut que rétrécir (doctrine : un cliquet sur un ENSEMBLE, jamais sur un compte).
+    restant_attendu = routes_client_sans_outil(dumps["__registre"], outils, markers, admin_mode)
+    ref_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), RESTANT_REL)
+    ref = lire_restant(ref_path)
+    if ref is None:
+        rouge.append(f"{RESTANT_REL} absent : le créer avec les routes client sans outil MCP (une par ligne)")
+    else:
+        neuves = sorted(restant_attendu - ref)
+        perimees = sorted(ref - restant_attendu)
+        if neuves:
+            rouge.append("route(s) client SANS outil MCP (absentes de `veridian notifuse`) : " + ", ".join(neuves)
+                         + " — écrire l'outil (scripts/veridian/mcp_outils_gen.py --go <route>)")
+        if perimees:
+            rouge.append(f"{RESTANT_REL} cite des routes qui ont leur outil ou n'existent plus (la liste ne fait que rétrécir, "
+                         "les retirer) : " + ", ".join(perimees))
+        if not neuves and not perimees:
+            ok.append(f"veridian notifuse : {len(restant_attendu)} route(s) client sans outil MCP, liste de référence à jour")
     sans_aide = sorted(c["nom"] for c in dumps["__registre"] if not c["aide"])
     if sans_aide:
         rouge.append("commande(s) sans aide : " + ", ".join(sans_aide))
 
     # 4. Doc générée : docs/API.md doit être exactement ce que l'on régénère (la doc suit l'API).
-    attendu = generer_doc(details, dumps["__registre"], outils, exemptions)
+    hors_client = {r for c in dumps["__registre"] if c["mode"] == "client" for r in c["routes"]
+                   if r in admin_mode.get(c["nom"], []) or couvre(r, markers)}
+    attendu = generer_doc(details, dumps["__registre"], outils, exemptions, restant_attendu, hors_client)
     doc = os.path.join(root, DOC_REL)
     if ecrire:
         os.makedirs(os.path.dirname(doc), exist_ok=True)

@@ -1,0 +1,46 @@
+# Routes ouvertes au client par `notifuse` SANS outil MCP, donc absentes de `veridian notifuse` (fiche 111).
+# Référence du garde : une route neuve sans outil est rouge ; une route qui a son outil doit sortir d'ici. Ne fait que rétrécir.
+# Toutes sont gardées hors du MCP par une règle de sécurité tenue par test (une IA ne doit pas les appeler) :
+#   VER-253   : envoi ou réponse de mail, campagne programmée, clés, membres, réglages, intégrations, webhooks (fiche 83)
+#   plafonds  : une IA ne relève jamais un plafond, ne touche ni aux profils d'envoi ni aux réglages (fiche 85)
+# Les ouvrir au CLI client sans les ouvrir à l'IA demande que le Hub distingue un humain au terminal d'une IA : décision remontée.
+/api/automations.enroll                          # VER-253
+/api/automations.resetContact                    # VER-253
+/api/broadcasts.resume                           # VER-253
+/api/broadcasts.schedule                         # VER-253
+/api/broadcasts.selectWinner                     # VER-253
+/api/broadcasts.sendToIndividual                 # VER-253
+/api/veridian/emailProfiles.create               # VER-253
+/api/veridian/emailProfiles.pause                # VER-253
+/api/veridian/emailProfiles.resume               # VER-253
+/api/veridian/emailProfiles.setUsage             # VER-253
+/api/veridian/emailProfiles.verify               # plafonds
+/api/veridian/mail.drafts.settings.set           # VER-253
+/api/veridian/mail.messages.attachment           # VER-253
+/api/veridian/mail.messages.raw                  # VER-253
+/api/veridian/mail.messages.reply                # VER-253
+/api/veridian/mail.messages.send                 # VER-253
+/api/veridian/policy.priority.clear              # VER-253
+/api/veridian/policy.priority.list               # VER-253
+/api/veridian/policy.priority.set                # VER-253
+/api/veridian/policy.reset                       # VER-253
+/api/veridian/policy.set                         # VER-253
+/api/veridian/queue.cancel                       # VER-253
+/api/veridian/queue.recompute                    # plafonds
+/api/veridian/stock.config                       # plafonds
+/api/veridian/stock.config.set                   # plafonds
+/api/webhookSubscriptions.create                 # VER-253
+/api/webhookSubscriptions.delete                 # VER-253
+/api/webhookSubscriptions.deliveries             # VER-253
+/api/webhookSubscriptions.eventTypes             # VER-253
+/api/webhookSubscriptions.get                    # VER-253
+/api/webhookSubscriptions.list                   # VER-253
+/api/webhookSubscriptions.regenerateSecret       # VER-253
+/api/webhookSubscriptions.test                   # VER-253
+/api/webhookSubscriptions.toggle                 # VER-253
+/api/webhookSubscriptions.update                 # VER-253
+/api/workspaces.createIntegration                # VER-253
+/api/workspaces.get                              # VER-253
+/api/workspaces.listAPIKeys                      # VER-253
+/api/workspaces.members                          # VER-253
+/api/workspaces.updateIntegration                # VER-253
