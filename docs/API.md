@@ -34,7 +34,7 @@ Chiffres : 289 routes `/api/*`, 306 commandes (193 client, 113 admin), 11 exempt
 | `agent:exchange-token` | /api/agent.exchangeToken (POST, PUBLIC -- le jeton EST le secret) | `/api/agent.exchangeToken` |
 | `agent:install-token` | /api/workspaces.createAgentInstallToken (POST, générique couverture totale, auth=owner) | `/api/workspaces.createAgentInstallToken` |
 | `api` | tape n'importe quelle route (auth auto) | — |
-| `appliquer` | espace as code : applique un fichier YAML ou JSON (listes, modèles, profils d'envoi), rejouable, ne crée que ce qui manque ; --a-blanc : le plan seul (fiche 111) | `/api/lists.create`<br>`/api/lists.get`<br>`/api/templates.create`<br>`/api/templates.get`<br>`/api/veridian/emailProfiles.create`<br>`/api/workspaces.get` |
+| `appliquer` | espace as code : applique un fichier YAML ou JSON (listes, modèles, profils d'envoi), rejouable, ne crée que ce qui manque ; --a-blanc : le plan seul (fiche 111) | `/api/lists.create`<br>`/api/lists.get`<br>`/api/templates.create`<br>`/api/templates.list`<br>`/api/veridian/emailProfiles.create`<br>`/api/workspaces.get` |
 | `cron:run` | /api/cron (POST, générique couverture totale, auth=none) | `/api/cron` |
 | `cron:status` | /api/cron.status (GET, générique couverture totale, auth=none) | `/api/cron.status` |
 | `demo:reset` | /api/demo.reset (POST, générique couverture totale, auth=none) | `/api/demo.reset` |
@@ -459,8 +459,8 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | * | `/api/templates.compile` | `internal/http/template_handler.go` | `notifuse templates:compile` | `template_preview` |
 | * | `/api/templates.create` | `internal/http/template_handler.go` | `notifuse templates:create`, `notifuse-admin appliquer` | `templates_create` |
 | * | `/api/templates.delete` | `internal/http/template_handler.go` | `notifuse templates:delete` | `templates_delete` |
-| * | `/api/templates.get` | `internal/http/template_handler.go` | `notifuse templates:get`, `notifuse-admin appliquer` | `templates_get` |
-| * | `/api/templates.list` | `internal/http/template_handler.go` | `notifuse templates:list` | `templates_list` |
+| * | `/api/templates.get` | `internal/http/template_handler.go` | `notifuse templates:get` | `templates_get` |
+| * | `/api/templates.list` | `internal/http/template_handler.go` | `notifuse templates:list`, `notifuse-admin appliquer` | `templates_list` |
 | * | `/api/templates.update` | `internal/http/template_handler.go` | `notifuse templates:update` | `templates_update` |
 | POST | `/api/tenants/provision` | `internal/http/veridian_handler.go` | `notifuse-admin provision` | — |
 | POST | `/api/tenants/resume` | `internal/http/veridian_handler.go` | `notifuse-admin tenants:resume` | — |

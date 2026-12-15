@@ -136,7 +136,7 @@ class GardeCliApiDoc(unittest.TestCase):
 
     def test_client_refuse_admin_avant_reseau(self):
         env = {**os.environ, "NOTIFUSE_STRICT": "1", "HOME": self.d, "VERIDIAN_JETON": ""}
-        p = subprocess.run([sys.executable, os.path.join(self.d, "internal/http/agentcli/notifuse"), "provision", "--email", "x@exemple.test"],
+        p = subprocess.run([sys.executable, os.path.join(self.d, "internal/http/agentcli/notifuse"), "provision", "--email", "x@exemple.test", "x"],
                            capture_output=True, text=True, env=env, timeout=60)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("refusée par `notifuse`", p.stderr)

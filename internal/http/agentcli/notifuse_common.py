@@ -3134,6 +3134,17 @@ def lire_espace_as_code(chemin):
             for r in requis:
                 if not str(it.get(r) or "").strip():
                     err.append(f"{ou} : « {r} » obligatoire")
+            # Règles du serveur reprises ici pour refuser AVANT le réseau (15/12 en prod : nom de modèle > 32 -> 400 à mi-course).
+            # internal/domain/list.go (id alphanumérique <= 32, nom <= 255) et template.go (id [A-Za-z0-9_-] <= 32, nom <= 32).
+            iid, nom = str(it.get("id") or ""), str(it.get("nom") or "")
+            if sect == "listes" and iid and not (iid.isascii() and iid.isalnum() and len(iid) <= 32):
+                err.append(f"{ou} : id « {iid} » : lettres et chiffres seulement, 32 au plus")
+            if sect == "listes" and len(nom) > 255:
+                err.append(f"{ou} : nom de plus de 255 caractères")
+            if sect == "modeles" and iid and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", iid):
+                err.append(f"{ou} : id « {iid} » : lettres, chiffres, _ et -, 32 au plus")
+            if sect == "modeles" and len(nom) > 32:
+                err.append(f"{ou} : nom de {len(nom)} caractères, 32 au plus (limite du serveur)")
             cle = it.get("id") or it.get("nom")
             if cle in vus:
                 err.append(f"{ou} : « {cle} » en double")
@@ -3212,10 +3223,17 @@ def cmd_appliquer(a):
         st, p = app_call(a.env, "lists.create", ws, body=body, method="POST")
         etape(quoi, "fait" if st in (200, 201) else "echec", "" if st in (200, 201) else f"HTTP {st} {str(p)[:160]}")
 
+    # Modèles : la liste visible fait foi. templates.get (amont) rend aussi un modèle supprimé (suppression logique, lecture
+    # sans filtre deleted_at, vu le 15/12 en prod) : il passerait pour « deja ».
+    modeles_visibles = set()
+    if d.get("modeles"):
+        st, tl = app_call(a.env, "templates.list", ws, method="GET")
+        if st != 200:
+            die(f"modèles de l'espace illisibles (HTTP {st}).", code=2)
+        modeles_visibles = {t.get("id") for t in (tl.get("templates") or [])}
     for m in d.get("modeles") or []:
         quoi = f"modèle {m['id']}"
-        st, _ = app_call(a.env, "templates.get", ws, params={"id": m["id"]}, method="GET")
-        if st == 200:
+        if m["id"] in modeles_visibles:
             etape(quoi, "deja")
             continue
         if a.a_blanc:
@@ -6039,7 +6057,7 @@ def build_parser(extra=None):
     sp.add_argument("fichier", help="fichier .yaml/.yml ou .json (espace, listes, modeles, profils)")
     sp.add_argument("--a-blanc", dest="a_blanc", action="store_true", help="n'écrit rien : dit ce qui est fait, déjà là ou à faire")
     sp.set_defaults(func=cmd_appliquer, valider=_appliquer_valider, _routes=["/api/workspaces.get", "/api/lists.get", "/api/lists.create",
-                                                 "/api/templates.get", "/api/templates.create",
+                                                 "/api/templates.list", "/api/templates.create",
                                                  "/api/veridian/emailProfiles.create"])
 
     sp = sub.add_parser("prospection:stats",
