@@ -1,0 +1,40 @@
+# Espace Mail as code : `notifuse-admin appliquer docs/exemples/espace-mail.exemple.yaml --a-blanc` (fiche 111).
+# Exemple seulement. Le fichier d'un vrai client vit dans son dossier, jamais dans ce dépôt.
+# Rejouable : ce qui existe déjà (même id de liste ou de modèle, même nom de profil) n'est pas refait.
+espace: mon-espace            # id de l'espace Mail ; l'espace naît au Hub, appliquer ne le crée pas
+
+listes:
+  - id: clients
+    nom: Clients
+    description: Clients actifs
+  - id: newsletter
+    nom: Lettre mensuelle
+    double_optin: true
+    public: true
+
+modeles:
+  - id: bienvenue
+    nom: Bienvenue
+    categorie: welcome          # marketing (défaut), transactional, welcome, opt_in, unsubscribe, bounce, blocklist, other
+    sujet: "Bienvenue {{ contact.first_name }}"
+    texte: |
+      Bonjour {{ contact.first_name }},
+      merci de votre inscription.
+  - id: relance
+    nom: Relance devis
+    sujet: Votre devis
+    mjml: |
+      <mjml><mj-body><mj-section><mj-column>
+        <mj-text>Bonjour, avez-vous pu regarder notre devis ?</mj-text>
+      </mj-column></mj-section></mj-body></mjml>
+
+profils:
+  - nom: Envoi commercial
+    type: smtp                  # smtp ou gmail-app-password
+    expediteur: contact@exemple.fr
+    nom_expediteur: Exemple
+    hote: smtp.exemple.fr
+    port: 587
+    utilisateur: contact@exemple.fr
+    secret_fichier: ~/credentials/exemple-smtp.secret   # fichier 0600 ; le secret n'est jamais dans ce fichier
+    plafond_jour: 50

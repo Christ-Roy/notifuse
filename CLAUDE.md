@@ -61,8 +61,8 @@ brique = une fiche + une ligne d'index.
     app→app direct.** Un `hub_user_id` n'est jamais réécrit sur un user existant sans
     audit ni migration ; un lien différent est refusé, un lien ne s'écrit que si le Hub atteste
     l'adresse. Un utilisateur ne se crée, modifie, supprime qu'au Hub. → `45`, `80`, `89`
-13. **Toute route `/api/*` a une commande CLI, et la CLI embarquée = son MANIFEST.** Le contrôle
-   tourne au pre-push et en CI. → `77`
+13. **Toute route `/api/*` (et méthode) a une commande CLI, la CLI embarquée = son MANIFEST, `docs/API.md` est
+   régénéré (`cli-coverage-check.sh --ecrire`).** Garde au pre-push et en CI. → `77`, `111`
 14. **Connexions PostgreSQL : `DB_MAX_CONNECTIONS=80` pour `max_connections=200` de pg-saas.** Une connexion
     par workspace en permanence (~25) ; pool durci `pkg/pgdial`. Incident 14/11 → `81`
 15. **Base : pg-saas depuis le 09/11/2026** (`172.26.64.1:15432`, rôle `notifuse`). Chaque base workspace est
@@ -101,6 +101,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `10` redaction exhaustive des credentials workspace API
 - `76` export opérateur SMTP/IMAP
 - `77` couverture CLI embarquée (route `/api/*` = commande, MANIFEST), distribution
+- `111` **CLI, API et doc alignées** : garde (méthodes, fuite, MCP), `docs/API.md` généré, `appliquer`
 - `44` rate-limit global de l'API (OWASP API4:2023)
 - `96` CSP de la console (`VERIDIAN_CSP_MODE`, rapports `csp_violation`)
 - `109` **connexion par le Hub, OIDC** (client `huboidc`, bouton unique, `prompt=none`, back-channel)
@@ -130,60 +131,40 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `39`-`40` DROP DATABASE WITH (FORCE), wipe orphelin + GC, record-first
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
-- `03` throttle par provider destinataire
-- `04` plafond journalier d'envoi
-- `08` rates + caps par infra d'envoi
-- `19` classification destinataire par MX réel
+- `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel
 - `21` follow-up prioritaire · `22` multi-SMTP round-robin · `23` fenêtre d'envoi · `25` jitter du throttle
 - `27` exclusion de classes · `28` cap par SENDER · `29`-`30` warmup (rampe, cap total par infra)
 - `31` réservation atomique des quotas · `32` profils multi-intégrations · `38` cap par classe et infra
 
 **Cold outbound — contenu & tracking**
-- `05` open tracking — pixel par classe
-- `11` custom tracking domain aligné au domaine d'envoi
-- `15` spintax — variation de contenu anti-empreinte
-- `26` anti-hash identique par classe de provider
-- `33` pixel d'ouverture par infra
+- `05` pixel par classe · `11` domaine de suivi aligné · `15` spintax · `26` anti-hash par classe · `33` pixel par infra
 
 **Cold outbound — IMAP, bounce, réponses**
-- `16` intégration IMAP self-service
-- `17` bounce-loop NDR IMAP → suppression contact
-- `18` stop-on-reply — réponse prospect → exit séquence
+- `16` IMAP self-service · `17` rebond NDR → suppression · `18` réponse du prospect → sortie de séquence
 - `78` redirection des réponses de prospects par profil (V69)
 - `13` E2E lifecycle cold
 
 **Cold outbound — pré-filtrage & preuve anti-cramage**
-- `20` pré-filtrage d'envoi — skip adresses invalides
-- `14` batterie E2E on-premise — garde-fous anti-cramage de domaine
-- `24` vague hygiène/conformité cold
+- `20` pré-filtrage des adresses · `14` batterie E2E anti-cramage · `24` hygiène et conformité cold
 
 **Console assumée, vérité d'un profil**
 - `53`-`56` console assumée : profils d'envoi (vérité, page, assistant), transactionnel / commercial (V61)
 - `102` **modes d'un modèle** changeables : Texte, Visuel, Code MJML (import MJML, confirmations)
 - `57` tableau de bord de prospection (lot 5) : `prospection.stats`
 - `58` dépilage équitable de `email_queue` : relances avant J0, tourniquet
-- `59` automations observables (conception seule)
-- `60` capacité d'un profil (lot 6), CLI agent
+- `59` automations observables (conception) · `60` capacité d'un profil
 - `62` « pourquoi ça n'envoie pas » (V62) : raison de report, `queue.explain`
 - `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
-- `107` **rythme des passerelles** : jitter 0,60 par espace (`notifuse-admin settings:set … veridian_jitter_pct`), retour 0,35 ; alternance : `notifuse logs:alternance <espace> --since <RFC3339>`
+- `107` **rythme des passerelles** : jitter 0,60 par espace, alternance `notifuse logs:alternance`
 - `69` plafonds et débits par défaut des 25 classes
 - `64` garde réseau partagée (`pkg/netguard`)
-- `67` liste blanche IMAP/SMTP `NOTIFUSE_TRUSTED_INTERNAL_HOSTS`, owner-only invitations
-- `68` self-service owner : audit UI/API/CLI, boutons LLM/Firecrawl/Supabase
-- `65` relances dans le fil du premier mail : `veridian_thread_followups`
-- `66` une relance ne part pas si le premier mail (J0) n'a pas été livré
+- `67` hôtes internes de confiance, invitations · `68` self-service du propriétaire
+- `65` relances dans le fil du J0 · `66` pas de relance si le J0 n'est pas livré
 - `70` politique d'envoi par classe en données (presets JSON), priorité, stock par classe (V66)
 
 **Cold outbound — UI console & self-service**
-- `06` UI console — section Settings « Cold outreach »
-- `07` breakdown contacts par classe de provider
-- `09` profils d'envoi Gmail par mot de passe d'application
-- `12` UI config cold self-service + câblage API IMAP
+- `06` réglages cold · `07` contacts par classe · `09` Gmail par mot de passe d'application · `12` config cold et IMAP
 
 **Cold outbound — KPI, dashboard, events**
-- `34` events comportementaux cold↔web → Hub
-- `35` KPI dashboard cold
-- `36` FIX P0 — dashboard 500 `bounce_type` absent
-- `37` wrapper veridian analytics — error-shape standardisé
+- `34` events cold↔web → Hub · `35` KPI cold · `36` 500 `bounce_type` · `37` erreurs du wrapper analytics
 - `52` rendu au dépilage des emails d'automation (le modèle courant fait foi)

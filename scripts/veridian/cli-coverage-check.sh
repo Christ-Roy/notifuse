@@ -24,6 +24,10 @@ if [ "${1:-}" = "--selftest" ]; then
   python3 "$HERE/openapi_bundle_check.py" "$ROOT" --selftest; b=$?
   exit "$(pire "$a" "$b")"
 fi
+if [ "${1:-}" = "--ecrire" ]; then
+  # Régénère docs/API.md depuis le code (routeur, outils MCP, registre de la CLI embarquée), puis vérifie tout.
+  python3 "$HERE/cli_coverage_check.py" "$ROOT" --source "$SRC" --ecrire; exit $?
+fi
 python3 "$HERE/cli_coverage_check.py" "$ROOT" --source "$SRC"; a=$?
 # 27/11 (Robert : le bastion ne calcule pas) : hors CI, le bundle OpenAPI (npx redocly) ne tourne que si openapi/ ou
 # openapi.json bougent depuis l'amont, et alors en nice -n 19 ; il ne dépend que d'eux (version de redocly figée). La CI

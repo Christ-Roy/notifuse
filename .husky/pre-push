@@ -14,6 +14,11 @@ scripts/veridian/frozen-files-check.sh || { rc=$?; [ "$rc" = "2" ] || exit 1; }
 # Couverture CLI embarquée (fiche 76) : chaque route /api/* du routeur a sa commande, la CLI embarquée
 # est intègre (MANIFEST) et à jour de sa source. Un echec bloque ; « non abouti » (rc 2) previent sans bloquer.
 scripts/veridian/cli-coverage-check.sh || { rc=$?; [ "$rc" = "2" ] || exit 1; }
+# Le garde CLI/API/doc vu ROUGE par ses sabotages (route neuve, méthode neuve, fuite, doc en retard, route disparue, outil MCP
+# muet, fiche 111), seulement si le push touche le garde, la CLI embarquée, les outils MCP ou la doc générée. Par lourd.
+if ! git diff --quiet "@{upstream}" -- scripts/veridian internal/http/agentcli internal/veridian/mcp docs/API.md 2>/dev/null; then
+  scripts/ci/lourd-ou-local.sh 'python3 -m unittest scripts/veridian/test_cli_coverage_check.py' || { echo "pre-push : sabotages du garde CLI/API/doc ROUGES, push refusé" >&2; exit 1; }
+fi
 # Gabarits d'environnement des jobs Notifuse (fiche 104) : rendus avec des valeurs factices, deux CLÉ= sur une même ligne = rouge.
 python3 scripts/veridian/check-deploy-env.py deploy/notifuse.nomad.hcl deploy/notifuse-staging.nomad.hcl || { rc=$?; [ "$rc" = "2" ] || exit 1; }
 python3 scripts/veridian/check-deploy-env.py --selftest >/dev/null || exit 1

@@ -476,6 +476,34 @@ ADMIN_MODE_ONLY_ROUTES = {
     "status": ("/api/tenants/{id}/status",),
 }
 
+# Méthodes connues des routes que le routeur ouvre sous PLUSIEURS méthodes (15/12/2026, brief CLI/API/doc).
+# Une route à méthode unique est couverte par son chemin ; dès qu'une route porte plusieurs méthodes, le garde
+# du dépôt (scripts/veridian/cli_coverage_check.py) exige que chacune soit déclarée ici. Une méthode neuve sur
+# n'importe quelle route (unique ou multiple) le rend donc ROUGE tant que la CLI ne l'a pas prise en compte.
+# GET+POST : même lecture, paramètres en query ou en corps (enregistrement `both`), la CLI emploie l'une ou l'autre.
+_LECTURE_GET_POST = ("GET", "POST")
+ROUTE_METHODS = {
+    "/api/automations.enroll": ("GET", "POST"),             # GET : inscriptions ; POST : inscrire (automations:enroll)
+    "/api/hub/ia/fils/{session}": ("GET", "PUT"),           # lire ou remplacer un fil « Mon IA » (hub:ia-fil)
+    "/api/hub/organisations/sync": ("GET", "POST"),         # lire l'état ou pousser l'organisation (Hub)
+    "/api/hub/workspace-admins": ("GET", "POST"),           # lire ou poser les admins d'espace (Hub)
+    "/api/sso/issue-magic-link": _LECTURE_GET_POST,
+    "/api/users/by-email": _LECTURE_GET_POST,
+    "/api/veridian/admin/gc-orphan-workspace-dbs": ("GET", "POST"),  # GET : état ; POST : ramasser
+    "/api/veridian/contacts.providerBreakdown": _LECTURE_GET_POST,
+    "/api/veridian/decisions.list": _LECTURE_GET_POST,
+    "/api/veridian/emailProfiles.overview": _LECTURE_GET_POST,
+    "/api/veridian/emailProfiles.usage": _LECTURE_GET_POST,
+    "/api/veridian/folders.list": _LECTURE_GET_POST,
+    "/api/veridian/messages.engagementByClass": _LECTURE_GET_POST,
+    "/api/veridian/messages.replyStats": _LECTURE_GET_POST,
+    "/api/veridian/messages.reputationStatus": _LECTURE_GET_POST,
+    "/api/veridian/prospection.stats": _LECTURE_GET_POST,
+    "/api/veridian/queue.explain": _LECTURE_GET_POST,
+    "/api/veridian/reconcile.report": _LECTURE_GET_POST,
+    "/api/veridian/templates.deliverabilityScore": _LECTURE_GET_POST,
+}
+
 
 def die(msg, code=1):
     print(f"✗ {msg}", file=sys.stderr)
@@ -3049,6 +3077,179 @@ def cmd_profiles_create(a):
     out(status, redact_secrets(payload, secrets))
 
 
+# ---- Espace as code (15/12/2026, brief CLI/API/doc, fiche 111) -----------------------------------------------
+# `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` : listes, modèles et profils d'envoi d'un espace décrits
+# dans un fichier, rejouable (ne crée que ce qui manque). Un fichier faux est refusé AVANT le premier appel réseau.
+# Les secrets des profils ne sont jamais dans le fichier : `secret_fichier` pointe un fichier 0600 lu à l'application.
+# L'espace existe déjà (il naît au Hub) ; le fichier d'un vrai client vit dans son dossier, jamais dans un dépôt d'app.
+APPLIQUER_CLES = {"espace", "listes", "modeles", "profils"}
+APPLIQUER_LISTE = {"id", "nom", "description", "double_optin", "public"}
+APPLIQUER_MODELE = {"id", "nom", "categorie", "sujet", "mjml", "texte"}
+APPLIQUER_PROFIL = {"nom", "type", "expediteur", "nom_expediteur", "hote", "port", "utilisateur", "secret_fichier",
+                    "sans_tls", "imap_hote", "imap_port", "plafond_jour", "type_compte"}
+APPLIQUER_CATEGORIES = {"marketing", "transactional", "welcome", "opt_in", "unsubscribe", "bounce", "blocklist", "other"}
+
+
+def lire_espace_as_code(chemin):
+    """Lit et valide le fichier (YAML ou JSON). Pur, sans réseau : toute faute -> liste d'erreurs, rien n'est appliqué."""
+    try:
+        texte = open(chemin, encoding="utf-8").read()
+    except OSError as e:
+        return None, [f"fichier illisible : {e}"]
+    if chemin.endswith((".yaml", ".yml")):
+        try:
+            import yaml
+        except ImportError:
+            return None, ["PyYAML absent : fournir le fichier en JSON"]
+        try:
+            d = yaml.safe_load(texte)
+        except yaml.YAMLError as e:
+            return None, [f"YAML invalide : {e}"]
+    else:
+        try:
+            d = json.loads(texte)
+        except ValueError as e:
+            return None, [f"JSON invalide : {e}"]
+    if not isinstance(d, dict):
+        return None, ["le fichier doit décrire un objet (espace, listes, modeles, profils)"]
+    err = []
+    if set(d) - APPLIQUER_CLES:
+        err.append(f"clés inconnues : {', '.join(sorted(set(d) - APPLIQUER_CLES))}")
+    if not str(d.get("espace") or "").strip():
+        err.append("« espace » (id de l'espace Mail) obligatoire")
+    for sect, permis, requis in (("listes", APPLIQUER_LISTE, ("id", "nom")), ("modeles", APPLIQUER_MODELE, ("id", "nom", "sujet")),
+                                  ("profils", APPLIQUER_PROFIL, ("nom", "type", "expediteur", "secret_fichier"))):
+        items = d.get(sect) or []
+        if not isinstance(items, list):
+            err.append(f"« {sect} » doit être une liste")
+            continue
+        vus = set()
+        for i, it in enumerate(items):
+            ou = f"{sect}[{i}]"
+            if not isinstance(it, dict):
+                err.append(f"{ou} : objet attendu")
+                continue
+            if set(it) - permis:
+                err.append(f"{ou} : champs inconnus {', '.join(sorted(set(it) - permis))}")
+            for r in requis:
+                if not str(it.get(r) or "").strip():
+                    err.append(f"{ou} : « {r} » obligatoire")
+            cle = it.get("id") or it.get("nom")
+            if cle in vus:
+                err.append(f"{ou} : « {cle} » en double")
+            vus.add(cle)
+            if sect == "modeles":
+                if bool(it.get("mjml")) == bool(it.get("texte")):
+                    err.append(f"{ou} : exactement un de « mjml » ou « texte »")
+                if it.get("categorie", "marketing") not in APPLIQUER_CATEGORIES:
+                    err.append(f"{ou} : catégorie « {it.get('categorie')} » inconnue ({', '.join(sorted(APPLIQUER_CATEGORIES))})")
+            if sect == "profils":
+                if it.get("type") not in ("smtp", "gmail-app-password"):
+                    err.append(f"{ou} : type « {it.get('type')} » (smtp ou gmail-app-password)")
+                if it.get("type") == "smtp" and not (it.get("hote") and it.get("utilisateur")):
+                    err.append(f"{ou} : un profil smtp exige « hote » et « utilisateur »")
+                sf = os.path.expanduser(str(it.get("secret_fichier") or ""))
+                if sf and not os.path.isfile(sf):
+                    err.append(f"{ou} : secret_fichier introuvable ({sf})")
+    return d, err
+
+
+def _modele_corps(espace, m):
+    """Corps de templates.create : mode code (MJML source), le texte brut emballé dans un MJML minimal."""
+    if m.get("mjml"):
+        source, texte = m["mjml"], None
+    else:
+        import html as _h
+        texte = m["texte"]
+        corps = "<br/>".join(_h.escape(l) for l in texte.splitlines())
+        source = f"<mjml><mj-body><mj-section><mj-column><mj-text>{corps}</mj-text></mj-column></mj-section></mj-body></mjml>"
+    email = {"subject": m["sujet"], "editor_mode": "code", "mjml_source": source}
+    if texte:
+        email["text"] = texte
+    return {"workspace_id": espace, "id": m["id"], "name": m["nom"], "channel": "email",
+            "category": m.get("categorie", "marketing"), "email": email}
+
+
+def _appliquer_valider(a):
+    """Appelée par main() AVANT tout réseau : le fichier est lu et validé, ou refusé (code 1)."""
+    d, err = lire_espace_as_code(a.fichier)
+    if err:
+        for e in err:
+            print(f"✗ {e}", file=sys.stderr)
+        die(f"fichier refusé ({len(err)} faute(s)), rien n'a été appliqué.")
+    a.description = d
+
+
+def cmd_appliquer(a):
+    d = getattr(a, "description", None)
+    if d is None:
+        _appliquer_valider(a)
+        d = a.description
+    ws = str(d["espace"]).strip()
+    etapes = []
+
+    def etape(quoi, etat, detail=""):
+        etapes.append({"etape": quoi, "etat": etat, "detail": detail})
+        print(f"  {etat:<10} {quoi}{(' : ' + detail) if detail else ''}", file=sys.stderr)
+
+    print(f"# appliquer {a.fichier} -> espace {ws} ({a.env}){' — À BLANC, rien ne sera écrit' if a.a_blanc else ''}", file=sys.stderr)
+    st, w = app_call(a.env, "workspaces.get", ws, params={"id": ws}, method="GET")
+    if st != 200:
+        die(f"espace {ws} illisible (HTTP {st}) : il naît au Hub, le créer d'abord.", code=2)
+    noms_profils = {i.get("name") for i in ((w.get("workspace") or w).get("integrations") or [])}
+
+    for l in d.get("listes") or []:
+        quoi = f"liste {l['id']}"
+        st, _ = app_call(a.env, "lists.get", ws, params={"id": l["id"]}, method="GET")
+        if st == 200:
+            etape(quoi, "deja")
+            continue
+        if a.a_blanc:
+            etape(quoi, "a_faire")
+            continue
+        body = {"id": l["id"], "name": l["nom"], "description": l.get("description") or "",
+                "is_double_optin": bool(l.get("double_optin")), "is_public": bool(l.get("public"))}
+        st, p = app_call(a.env, "lists.create", ws, body=body, method="POST")
+        etape(quoi, "fait" if st in (200, 201) else "echec", "" if st in (200, 201) else f"HTTP {st} {str(p)[:160]}")
+
+    for m in d.get("modeles") or []:
+        quoi = f"modèle {m['id']}"
+        st, _ = app_call(a.env, "templates.get", ws, params={"id": m["id"]}, method="GET")
+        if st == 200:
+            etape(quoi, "deja")
+            continue
+        if a.a_blanc:
+            etape(quoi, "a_faire")
+            continue
+        body = _modele_corps(ws, m)
+        garde_phrases_texte(json.dumps(body, ensure_ascii=False), "le modèle à créer")
+        st, p = app_call(a.env, "templates.create", ws, body=body, method="POST")
+        etape(quoi, "fait" if st in (200, 201) else "echec", "" if st in (200, 201) else f"HTTP {st} {str(p)[:160]}")
+
+    for pr in d.get("profils") or []:
+        quoi = f"profil {pr['nom']}"
+        if pr["nom"] in noms_profils:
+            etape(quoi, "deja")
+            continue
+        if a.a_blanc:
+            etape(quoi, "a_faire")
+            continue
+        secret = read_secret_input(os.path.expanduser(pr["secret_fichier"]), False, f"secret du profil {pr['nom']}")
+        ns = argparse.Namespace(
+            type=pr["type"], workspace=ws, name=pr["nom"], from_email=pr["expediteur"], from_name=pr.get("nom_expediteur"),
+            account_type=pr.get("type_compte"), daily_cap=pr.get("plafond_jour"), host=pr.get("hote"), user=pr.get("utilisateur"),
+            port=pr.get("port"), no_tls=bool(pr.get("sans_tls")), imap_host=pr.get("imap_hote"), imap_port=pr.get("imap_port"),
+            imap_user=None, imap_folder=None)
+        body = build_profile_create_body(ns, secret)
+        st, p = call_jwt(a.env, "POST", "/api/veridian/emailProfiles.create", owner_jwt(a.env, ws), body=body)
+        p = redact_secrets(p, [secret, body.get("app_password")])
+        etape(quoi, "fait" if st in (200, 201) else "echec", "" if st in (200, 201) else f"HTTP {st} {str(p)[:160]}")
+
+    compte = {e: sum(x["etat"] == e for x in etapes) for e in ("fait", "deja", "a_faire", "en_attente", "echec")}
+    print(json.dumps({"espace": ws, "a_blanc": a.a_blanc, "bilan": compte, "etapes": etapes}, indent=2, ensure_ascii=False))
+    sys.exit(1 if compte["echec"] else 0)
+
+
 def cmd_prospection_stats(a):
     jwt = apikey_for(a.env, a.workspace)
     out(*call_jwt(a.env, "GET", "/api/veridian/prospection.stats", jwt,
@@ -5074,7 +5275,6 @@ RAW_ROUTES = [
     ("sso:issue-magic-link", "POST", "/api/sso/issue-magic-link", "hmac", []),
     ("users:by-email", "GET", "/api/users/by-email", "hmac", []),
     ("hub:users", "GET", "/api/hub/users", "hmac", []),
-    ("admin:ghost-lists", "GET", "/api/veridian/admin/ghost-lists", "hmac", []),
     ("hub:organisation-sync", "POST", "/api/hub/organisations/sync", "hmac", []),
     ("hub:organisation-version", "GET", "/api/hub/organisations/sync", "hmac", []),
     ("hub:abonnement", "POST", "/api/hub/evenements/abonnement", "hmac", []),
@@ -5588,6 +5788,20 @@ def cmd_env(a):
 
 
 # ================================================================ argparse
+def _registre(sub):
+    """Registre des commandes pour la doc générée (docs/API.md du dépôt) : nom, aide, mode, routes.
+    mode = client si la commande est ouverte par `notifuse` (WORKSPACE_COMMANDS), sinon admin (`notifuse-admin` seul)."""
+    aides = {a.dest: (a.help or "") for a in sub._choices_actions}
+    out = []
+    for nom in sorted(sub.choices):
+        if nom.startswith("__"):
+            continue
+        out.append({"nom": nom, "aide": aides.get(nom, "").strip(),
+                    "mode": "client" if nom in WORKSPACE_COMMANDS else "admin",
+                    "routes": sorted(set(COMMAND_ROUTES.get(nom, [])))})
+    return out
+
+
 def build_parser(extra=None):
     p = argparse.ArgumentParser(
         prog=os.path.basename(sys.argv[0]),
@@ -5818,6 +6032,15 @@ def build_parser(extra=None):
     sp.add_argument("--daily-cap", type=int, help="gmail : plafond journalier du profil (défaut serveur 30)")
     sp.add_argument("--dry-run", action="store_true", help="affiche le corps de la requête, secrets masqués, sans rien envoyer")
     sp.set_defaults(func=cmd_profiles_create, _routes=["/api/veridian/emailProfiles.create"])
+
+    sp = sub.add_parser("appliquer",
+        help="espace as code : applique un fichier YAML ou JSON (listes, modèles, profils d'envoi), rejouable, "
+             "ne crée que ce qui manque ; --a-blanc : le plan seul (fiche 111)")
+    sp.add_argument("fichier", help="fichier .yaml/.yml ou .json (espace, listes, modeles, profils)")
+    sp.add_argument("--a-blanc", dest="a_blanc", action="store_true", help="n'écrit rien : dit ce qui est fait, déjà là ou à faire")
+    sp.set_defaults(func=cmd_appliquer, valider=_appliquer_valider, _routes=["/api/workspaces.get", "/api/lists.get", "/api/lists.create",
+                                                 "/api/templates.get", "/api/templates.create",
+                                                 "/api/veridian/emailProfiles.create"])
 
     sp = sub.add_parser("prospection:stats",
                         help="agrégats du tableau de bord de prospection : réponses par séquence et par liste, avancement des séquences, stock")
@@ -6758,6 +6981,14 @@ def build_parser(extra=None):
         help="(interne) dump JSON {commande: [routes]} (COMMAND_ROUTES complet)")
     sp.set_defaults(func=lambda a: print(json.dumps(COMMAND_ROUTES)))
 
+    sp = sub.add_parser("__route-methods",
+        help="(interne) dump JSON {route: [méthodes]} des routes multi-méthodes connues de la CLI")
+    sp.set_defaults(func=lambda a: print(json.dumps({k: list(v) for k, v in ROUTE_METHODS.items()})))
+
+    sp = sub.add_parser("__registre",
+        help="(interne) dump JSON du registre : nom, aide, mode (admin|client), routes ; source de docs/API.md")
+    sp.set_defaults(func=lambda a: print(json.dumps(_registre(sub), ensure_ascii=False)))
+
     # ---- fusion + auto-vérification anti-dérive (cf en-tête du fichier) ----
     for _name, _routes in EXISTING_COMMAND_ROUTES.items():
         if _name not in _REGISTERED_COMMANDS:
@@ -6873,6 +7104,9 @@ def main(mode="admin", extra=None):
     _masquer_secrets_dans_erreurs_argparse()
     args = build_parser(extra).parse_args()
 
+    # Validation hors réseau (ex. `appliquer` : un fichier faux est refusé AVANT le moindre appel, jeton du Hub compris).
+    if getattr(args, "valider", None):
+        args.valider(args)
     if mode == "admin":
         _sous_jeton_de_service(args)
     if mode == "user":

@@ -157,6 +157,9 @@ jobs:
           rc=0; scripts/veridian/cli-coverage-check.sh || rc=$?
           if [ "$rc" = "2" ]; then echo "::warning::CLI embarquée : non abouti (rc 2), non bloquant"; exit 0; fi
           exit "$rc"
+      # Le garde CLI/API/doc vu ROUGE sur chaque sabotage (fiche 111) : un garde jamais vu échouer ne compte pas.
+      - name: Garde CLI/API/doc — sabotages
+        run: python3 -m unittest scripts/veridian/test_cli_coverage_check.py
       - name: Plafonds ressources staging
         run: python3 scripts/ci/check-staging-resources.py
 
