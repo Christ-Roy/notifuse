@@ -8,6 +8,7 @@ on:
   workflow_run:
     workflows: ["Notifuse Veridian CI/CD"]
     types: [completed]
+    branches: ['dependabot/**']
 permissions:
   contents: write
   pull-requests: write
@@ -16,7 +17,7 @@ permissions:
   statuses: read
 jobs:
   fusion:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && startsWith(github.event.workflow_run.head_branch, 'dependabot/') && github.event.workflow_run.actor.login == 'dependabot[bot]'
     uses: Christ-Roy/fusion-dependabot/.github/workflows/fusion-dependances.yml@main
     with:
       ci_workflow: veridian-ci.yml
