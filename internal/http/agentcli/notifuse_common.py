@@ -621,6 +621,10 @@ def call_jwt(env, method, route, jwt, body=None, params=None):
     headers = {"Authorization": f"Bearer {jwt}", "Content-Type": "application/json"}
     raw = json.dumps(body) if body is not None else None
     status, payload = _request(url, method, headers, raw)
+    if status == 401 and _hub_jwt_forget(jwt):
+        # JWT d'app du Hub servi par le cache disque et refusé (révoqué, droits changés) : on en échange UN neuf, une fois.
+        headers["Authorization"] = f"Bearer {hub_app_jwt(env)}"
+        return _request(url, method, headers, raw)
     origin = _JWT_FROM_DISK.get(jwt)
     if status == 401 and origin:
         # Jeton servi par le cache disque et refuse : expire ou revoque. On l'oublie, on en derive UN neuf, une fois.
@@ -812,14 +816,14 @@ def hub_token_present():
     return bool(cred and cred.get("access_token"))
 
 
-def _iso_passed(stamp):
+def _iso_passed(stamp, marge=0):
     try:
         when = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
     except ValueError:
         return False
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)
-    return when.timestamp() < time.time()
+    return when.timestamp() - marge < time.time()
 
 
 def hub_subject():
@@ -832,9 +836,62 @@ def hub_subject():
         return tok, os.environ.get("VERIDIAN_HUB_CLIENT_ID", HUB_CLIENT_ID_DEFAULT), base
     if not cred.get("access_token"):
         die("aucune connexion au Hub : lancer `veridian login` (ou VERIDIAN_HUB_TOKEN). La super-clé n'est jamais utilisée ici.", code=2)
-    if cred.get("access_expires_at") and _iso_passed(cred["access_expires_at"]):
-        die("jeton du Hub expiré : relancer `veridian login`.", code=2)
+    if cred.get("access_expires_at") and _iso_passed(cred["access_expires_at"], marge=60):
+        # 14/12 : le jeton d'accès vit 12 h ; s'arrêter là obligeait Robert à recliquer `veridian login` chaque jour alors
+        # que le cache porte un refresh_token. On le renouvelle comme `veridian` (rotation : le neuf remplace l'ancien).
+        cred = _hub_refresh(cred, base)
     return cred["access_token"], cred.get("client_id") or HUB_CLIENT_ID_DEFAULT, base
+
+
+def _hub_refresh(cred, base):
+    """Renouvelle le jeton de la personne par son refresh_token, sous verrou (un seul process fait tourner le jeton, les
+    autres relisent le cache). Refus : arrêt net avec la raison, `veridian login` n'est demandé que si la session est finie."""
+    path = os.environ.get("VERIDIAN_CREDENTIALS_FILE") or HUB_CREDENTIALS_FILE_DEFAULT
+    if not cred.get("refresh_token"):
+        die("jeton du Hub expiré et aucun refresh_token : relancer `veridian login`.", code=2)
+    import fcntl
+    with open(path + ".lock", "a") as verrou:
+        try:
+            os.chmod(path + ".lock", 0o600)
+        except OSError:
+            pass
+        fcntl.flock(verrou, fcntl.LOCK_EX)
+        frais = _hub_credentials() or {}
+        if frais.get("access_token") and not _iso_passed(frais.get("access_expires_at") or "2999-01-01", marge=60):
+            return frais  # un autre process vient de le renouveler
+        cred = frais or cred
+        form = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": cred["refresh_token"],
+                                       "client_id": cred.get("client_id") or HUB_CLIENT_ID_DEFAULT}).encode()
+        req = urllib.request.Request(base.rstrip("/") + "/api/oauth/token", data=form, method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            corps = (e.read() or b"").decode(errors="replace")[:300]
+            if e.code in (400, 401) and ("invalid_grant" in corps or e.code == 401):
+                die(f"session du Hub terminée (refresh refusé, HTTP {e.code}) : relancer `veridian login`.", code=2)
+            die(f"renouvellement du jeton refusé par le Hub (HTTP {e.code}) : {corps.strip()}.", code=2)
+        except Exception as e:
+            die(f"Hub injoignable pour renouveler le jeton : {e}", code=2)
+        if not isinstance(data, dict) or not data.get("access_token"):
+            die("réponse du Hub sans access_token (refresh).", code=2)
+        neuf = dict(cred)
+        neuf.update({
+            "access_token": data["access_token"],
+            "refresh_token": data.get("refresh_token") or cred["refresh_token"],
+            "access_expires_at": datetime.fromtimestamp(time.time() + float(data.get("expires_in") or 3600),
+                                                        timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        })
+        if data.get("scope"):
+            neuf["scope"] = data["scope"]
+        tmp = path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(neuf, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, path)
+        return neuf
 
 
 def hub_app_jwt(env=None):
@@ -844,6 +901,106 @@ def hub_app_jwt(env=None):
     if cached and cached[1] - time.time() > 60:
         return cached[0]
     subject, client_id, base = hub_subject()
+    # 13/12 : chaque process refaisait l'échange ; un lot de commandes enchaînées a pris 5 refus 429 (rate_limited) du Hub.
+    # Le JWT d'app part sur disque (0600, clé = empreinte du jeton sujet : une autre personne ou un nouveau login en dérive
+    # un autre), les process concurrents s'attendent sur un verrou et relisent le cache avant d'échanger.
+    key = _hub_jwt_cache_key(subject, client_id, base)
+    tok = _hub_jwt_disk_get(key)
+    if tok:
+        return tok
+    lock = _hub_jwt_lock(key)
+    try:
+        tok = _hub_jwt_disk_get(key)
+        if tok:
+            return tok
+        tok, ttl = _hub_exchange(subject, client_id, base)
+        _HUB_APP_JWT[HUB_APP_AUDIENCE] = (tok, time.time() + ttl)
+        _hub_jwt_disk_put(key, tok, ttl)
+        return tok
+    finally:
+        if lock is not None:
+            lock.close()
+
+
+def _hub_jwt_cache_key(subject, client_id, base):
+    import hashlib
+    return hashlib.sha256(f"{base}|{client_id}|{HUB_APP_AUDIENCE}|{subject}".encode()).hexdigest()[:24]
+
+
+def _hub_jwt_path(key):
+    return os.path.join(_jwt_cache_dir(), f"hub-app-{key}.json")
+
+
+def _hub_jwt_lock(key):
+    """Verrou exclusif entre process (fcntl) ; None si impossible : le cache reste un confort, jamais une cause d'échec."""
+    if os.environ.get("NOTIFUSE_NO_JWT_CACHE") == "1":
+        return None
+    try:
+        import fcntl
+        f = open(_hub_jwt_path(key) + ".lock", "a")
+        os.chmod(_hub_jwt_path(key) + ".lock", 0o600)
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return f
+    except OSError:
+        return None
+
+
+def _hub_jwt_disk_get(key):
+    if os.environ.get("NOTIFUSE_NO_JWT_CACHE") == "1":
+        return None
+    try:
+        with open(_hub_jwt_path(key)) as f:
+            d = json.load(f)
+        tok, valid_until = d.get("jwt"), float(d.get("valid_until", 0))
+    except Exception:
+        return None
+    if not tok or time.time() >= valid_until:
+        return None
+    _HUB_APP_JWT[HUB_APP_AUDIENCE] = (tok, valid_until + 60)
+    _HUB_JWT_FROM_DISK[tok] = key
+    return tok
+
+
+def _hub_jwt_disk_put(key, tok, ttl):
+    if os.environ.get("NOTIFUSE_NO_JWT_CACHE") == "1":
+        return
+    exp = _jwt_exp(tok)
+    valid_until = min(time.time() + ttl, exp if exp else time.time() + ttl) - 60
+    valid_until = min(valid_until, time.time() + _JWT_CACHE_MAX_S)
+    if valid_until <= time.time():
+        return
+    path = _hub_jwt_path(key)
+    tmp = path + ".tmp"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump({"jwt": tok, "valid_until": valid_until}, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _hub_jwt_forget(tok):
+    """Le serveur a refusé un JWT d'app servi par le cache : on l'oublie (mémoire et disque). True s'il venait du disque."""
+    key = _HUB_JWT_FROM_DISK.pop(tok, None)
+    cached = _HUB_APP_JWT.get(HUB_APP_AUDIENCE)
+    if cached and cached[0] == tok:
+        _HUB_APP_JWT.pop(HUB_APP_AUDIENCE, None)
+    if key is None:
+        return False
+    try:
+        os.unlink(_hub_jwt_path(key))
+    except OSError:
+        pass
+    return True
+
+
+_HUB_JWT_FROM_DISK = {}  # jwt -> clé du cache : jetons d'app servis par le disque, à oublier sur 401
+_HUB_429_WAITS = (2, 5, 12)  # secondes d'attente entre deux essais quand le Hub répond 429
+
+
+def _hub_exchange(subject, client_id, base):
+    """Échange RFC 8693 : (jwt, durée de vie en secondes). Un 429 du Hub est réessayé (Retry-After respecté, borné)."""
     form = urllib.parse.urlencode({
         "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
         "subject_token": subject,
@@ -851,29 +1008,44 @@ def hub_app_jwt(env=None):
         "audience": HUB_APP_AUDIENCE,
         "client_id": client_id,
     }).encode()
-    req = urllib.request.Request(base.rstrip("/") + "/api/oauth/token", data=form, method="POST",
-                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            data = json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        # La vraie raison, jamais un « relancer veridian login » par défaut (13/12 : la personne était connectée, Cloudflare bloquait).
-        corps = (e.read() or b"").decode(errors="replace")[:300]
+    attente = list(_HUB_429_WAITS)
+    while True:
+        req = urllib.request.Request(base.rstrip("/") + "/api/oauth/token", data=form, method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
         try:
-            raison = json.loads(corps).get("error_description") or json.loads(corps).get("error") or corps
-        except ValueError:
-            raison = corps
-        if "error code: 10" in corps:
-            die(f"échange bloqué par Cloudflare avant le Hub (HTTP {e.code}, {corps.strip()}) : en-tête User-Agent refusé.", code=2)
-        conseil = " ; relancer `veridian login`" if e.code == 401 or "invalid_grant" in corps else ""
-        die(f"échange de jeton refusé par le Hub (HTTP {e.code}) : {raison.strip()}{conseil}.", code=2)
-    except Exception as e:
-        die(f"Hub injoignable pour l'échange de jeton : {e}", code=2)
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = json.loads(r.read().decode())
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attente:
+                pause = attente.pop(0)
+                try:
+                    pause = min(max(float((e.headers or {}).get("Retry-After") or pause), 1), 30)
+                except (TypeError, ValueError):
+                    pass
+                time.sleep(pause)
+                continue
+            _hub_exchange_refus(e)
+        except Exception as e:
+            die(f"Hub injoignable pour l'échange de jeton : {e}", code=2)
     tok = data.get("access_token") if isinstance(data, dict) else None
     if not tok:
         die("réponse du Hub sans access_token (échange RFC 8693).", code=2)
-    _HUB_APP_JWT[HUB_APP_AUDIENCE] = (tok, time.time() + float(data.get("expires_in") or 900))
-    return tok
+    return tok, float(data.get("expires_in") or 900)
+
+
+def _hub_exchange_refus(e):
+    """Dit la vraie raison d'un refus d'échange, jamais un « relancer veridian login » par défaut."""
+    # La vraie raison, jamais un « relancer veridian login » par défaut (13/12 : la personne était connectée, Cloudflare bloquait).
+    corps = (e.read() or b"").decode(errors="replace")[:300]
+    try:
+        raison = json.loads(corps).get("error_description") or json.loads(corps).get("error") or corps
+    except ValueError:
+        raison = corps
+    if "error code: 10" in corps:
+        die(f"échange bloqué par Cloudflare avant le Hub (HTTP {e.code}, {corps.strip()}) : en-tête User-Agent refusé.", code=2)
+    conseil = " ; relancer `veridian login`" if e.code == 401 or "invalid_grant" in corps else ""
+    die(f"échange de jeton refusé par le Hub (HTTP {e.code}) : {raison.strip()}{conseil}.", code=2)
 
 
 def owner_jwt(env, tenant_id, email=DEFAULT_OWNER_EMAIL):
@@ -1404,37 +1576,61 @@ def cmd_doctor(a):
     print(f"# notifuse doctor — env={env} ({BASES[env]})", file=sys.stderr)
     hc = health(env)
     print(f"  health        : {hc} {'✓' if hc == 200 else '✗'}", file=sys.stderr)
-    secret_present = bool(get_key(HMAC_SECRET_VAR, required=False))
-    print(f"  HUB secret    : {'présent ✓' if secret_present else 'ABSENT ✗'}", file=sys.stderr)
+    # 15/12/2026 : le doctor jugeait sur la présence de NOTIFUSE_HUB_API_SECRET dans ~/credentials, clé morte depuis le
+    # 12/12 puis retirée ; sans elle il sautait l'épreuve et rendait « ok » (faux vert). Il éprouve désormais
+    # l'authentification d'opérateur que call_hmac emploie vraiment : prod = jeton du compte de service du Hub
+    # (VERIDIAN_JETON, posé par `hub compte-service run`), staging = secret HMAC lu dans la Variable Nomad.
+    auth = doctor_operator_auth(env)
+    print(f"  auth opérateur: {auth['source']} {'présente ✓' if auth['present'] else ('sans objet' if auth['present'] is None else 'ABSENTE ✗')}",
+          file=sys.stderr)
 
-    # HMAC round-trip réel : un cold-simulate (staging) ou un tenants list (prod).
-    # 401/503 = secret rejeté/non câblé ; 200/400 = auth OK.
-    hmac_ok = False
-    hmac_detail = ""
-    if secret_present:
+    # Aller-retour réel sur une route d'administration. 200/400 = authentification acceptée ; 401/403 = refusée.
+    auth_ok = None
+    auth_detail = ""
+    if auth["present"]:
         st, p = call_hmac(env, "GET", "/api/veridian/admin/tenants?limit=1", None)
-        hmac_ok = st in (200, 400)
-        hmac_detail = f"HTTP {st}"
-    print(f"  HMAC auth     : {hmac_detail} {'✓ (secret accepté)' if hmac_ok else '✗'}", file=sys.stderr)
+        auth_ok = st in (200, 400)
+        auth_detail = f"HTTP {st}"
+        print(f"  auth réelle   : {auth_detail} {'✓ (acceptée)' if auth_ok else '✗ (refusée)'}", file=sys.stderr)
 
     # cold-simulate (staging-only) : prouve le chemin verify/dry-run.
     cold_ok = None
-    if env == "staging" and secret_present:
+    if env == "staging" and auth["present"]:
         st, p = call_hmac(env, "POST", "/api/veridian/admin/cold-simulate",
                           {"mode": "sending_window_decision", "workspace_id": "__doctor__"})
         cold_ok = st in (200, 400)
         print(f"  cold-simulate : HTTP {st} {'✓' if cold_ok else '✗ (staging-only ?)'}", file=sys.stderr)
 
-    verdict = "ok" if (hc == 200 and (hmac_ok or not secret_present)) else "degraded"
+    verdict = doctor_verdict(hc, auth["present"], auth_ok)
     result = {
         "env": env, "base": BASES[env],
         "health": hc, "health_ok": hc == 200,
-        "hub_secret_present": secret_present, "hmac_auth_ok": hmac_ok,
+        "operator_auth": auth["source"], "operator_auth_present": auth["present"], "operator_auth_ok": auth_ok,
         "cold_simulate_ok": cold_ok,
         "verdict": verdict,
     }
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    sys.exit(0 if verdict == "ok" else 2)
+    # Contrat 0 / 1 / 2 : 0 tout vrai · 1 service ou authentification en échec · 2 non abouti (rien pour s'authentifier).
+    sys.exit({"ok": 0, "degraded": 1}.get(verdict, 2))
+
+
+def doctor_operator_auth(env):
+    """L'authentification que call_hmac emploiera, jamais l'ancienne clé de ~/credentials. present=None : sans objet
+    (CLI utilisateur, qui n'a pas d'accès d'administration à éprouver)."""
+    if _SCOPED_MODE:
+        return {"source": "CLI utilisateur", "present": None}
+    if env == "prod":
+        return {"source": "compte de service du Hub", "present": bool(os.environ.get("VERIDIAN_JETON"))}
+    # staging : call_hmac lit la Variable Nomad à l'appel et s'arrête en NON ABOUTI (code 2) si elle manque.
+    return {"source": "secret HMAC staging (Variable Nomad)", "present": True}
+
+
+def doctor_verdict(health_code, auth_present, auth_ok):
+    if health_code != 200 or auth_ok is False:
+        return "degraded"
+    if auth_present is False:
+        return "non_abouti"
+    return "ok"
 
 
 def hub_user_id_for_provision(env, email, given):

@@ -117,8 +117,13 @@ Leur remplaçant est le jeton du Hub (`token-exchange` servi par le Hub depuis l
   toute route AdminOrHMAC échappe au mux), le rate-limit n'exemptait que l'HMAC (429 au jeton ; `PlatformService`, fiche 44),
   le wipe rendait 500 sur un préfixe trop court (400 désormais).
   Le gabarit prod ne pose plus `HUB_API_SECRET` (adeff5f58, 14/12) : seul `HUB_API_SECRET_COURANT` porte le secret du Hub,
-  `/api/veridian/mode` reste `veridian-managed`. La clé `NOTIFUSE_HUB_API_SECRET` de `nomad/jobs/notifuse` est inerte ; la
-  retirer demande un jeton Variable du jeu `notifuse` (VER-250), absent de `nomad-v` : geste d'infra.
+  `/api/veridian/mode` reste `veridian-managed`.
+- **15/12, l'ancien secret n'existe plus nulle part** (empreinte 5112da7e, le vivant est 2b52b9ef). L'import « clés seulement
+  sur mail » du 14/12 l'avait remis dans `~/credentials/.all-creds.env` ; il est retiré du coffre, de la liste
+  `all-cron/security/creds-mail-cles.txt` (sinon il revenait, 9a48269), de la station mail et de `nomad/jobs/notifuse`
+  (jeu `notifuse` ajouté à `nomad-v`, 97413344 : `nomad-v acl mint var-notifuse`). Le `doctor` de la CLI éprouve désormais
+  le compte de service (prod) ou la Variable (staging) au lieu de la présence de la clé, qui le rendait faussement vert.
+  Le détecteur `security/racines-en-clair` ne voit pas ce genre de clé (il ne suit que les racines).
 - **Piège payé** : choisir le secret dans le gabarit Nomad avec des variables imbriquées l'a rendu VIDE en prod (d4f68c3d2, annulé
   par l'e2e prod). Le choix vit dans le code ; le gabarit ne pose que des clés, motif simple.
 
