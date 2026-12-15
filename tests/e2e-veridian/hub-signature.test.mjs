@@ -43,7 +43,7 @@ test('même requête signée 500 fois dans la même milliseconde : toutes les si
 })
 
 // === Mode jeton du compte de service (13/12/2026) ===
-import { modeJeton, jetonService, oublierJeton, hubAuthHeaders, JETON_USER_AGENT } from './hub-signature.ts'
+import { modeJeton, jetonService, oublierJeton, hubAuthHeaders, JETON_USER_AGENT, JETON_ESSAIS } from './hub-signature.ts'
 
 function fauxHub(journal, { expiresIn = 900, refus = 0 } = {}) {
   return async (url, init) => {
@@ -121,10 +121,32 @@ test('jeton : le Hub endormi (Sablier) redirige au premier appel, le réessai pa
   assert.equal(pauses.length, 1, 'une seule pause avant le second essai')
 })
 
-test('jeton : Hub muet à chaque essai = non abouti, après le nombre d\'essais prévu', async () => {
+test('jeton : réveil Sablier mesuré le 15/12 (réseau coupé puis 307 ~25 s) aboutit, après au moins 60 s de pauses', async () => {
+  // Le run 49495611310 abandonnait après 4 essais (~19 s) quand le Hub de staging mettait ~45 s à se réveiller.
+  oublierJeton()
+  const j = []
+  const sain = fauxHub(j)
+  let n = 0
+  const hub = async (url, init) => {
+    n++
+    if (n === 1) throw new Error('fetch failed (timeout)')
+    if (n <= 9) return new Response('', { status: 307, headers: { Location: url } })
+    return sain(url, init)
+  }
+  const pauses = []
+  const jwt = await jetonService(ENV, hub, () => 0, async (ms) => { pauses.push(ms) })
+  assert.ok(jwt.startsWith('jwt'))
+  assert.ok(pauses.reduce((a, b) => a + b, 0) >= 60_000, `pauses cumulées ${pauses.reduce((a, b) => a + b, 0)} ms`)
+  assert.ok(Math.max(...pauses) <= 10_000, 'aucune pause au-delà de 10 s')
+})
+
+test('jeton : Hub muet à chaque essai = non abouti, après le nombre d\'essais prévu, sans pendre la CI', async () => {
   oublierJeton()
   let appels = 0
+  const pauses = []
   const hub = async () => { appels++; return new Response('<html>attente</html>', { status: 200 }) }
-  await assert.rejects(jetonService(ENV, hub, () => 0, async () => {}), /non abouti après 4 essais/)
-  assert.equal(appels, 4)
+  await assert.rejects(jetonService(ENV, hub, () => 0, async (ms) => { pauses.push(ms) }), new RegExp(`non abouti après ${JETON_ESSAIS} essais`))
+  assert.equal(appels, JETON_ESSAIS)
+  const total = pauses.reduce((a, b) => a + b, 0)
+  assert.ok(total >= 90_000 && total < 240_000, `budget d'attente ${total} ms`)
 })

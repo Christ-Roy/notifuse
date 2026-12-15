@@ -20,7 +20,13 @@ import urllib.parse
 import urllib.request
 
 UA = "veridian-e2e-mail/1.0"  # Cloudflare refuse les clients sans nom (403 1010)
-ESSAIS = 4
+# 15/12 : 4 essais (~19 s) ne couvraient pas un réveil Sablier mesuré à ~45 s (1re requête expirée, puis 307 ~25 s) ;
+# le run 49495611310 a échoué au déploiement staging. 16 essais, pauses 3, 6, 9 puis 10 s : ~140 s de réveil au plus.
+ESSAIS = 16
+
+
+def pause(essai):
+    return min(3 * essai, 10)
 
 
 class Refus(Exception):
@@ -58,7 +64,7 @@ def _demander(url, form, ouvrir, attendre):
         except (urllib.error.URLError, OSError) as e:
             derniere = str(e)[:120]
         if essai < ESSAIS:
-            attendre(3 * essai)
+            attendre(pause(essai))
     raise NonAbouti(f"{form['grant_type']} non abouti après {ESSAIS} essais ({derniere})")
 
 

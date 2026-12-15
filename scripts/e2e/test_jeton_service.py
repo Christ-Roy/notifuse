@@ -68,6 +68,22 @@ class Cas(unittest.TestCase):
         self.assertEqual(js.jeton("https://hub.test", "id", "sec", ouvrir=hub, attendre=pauses.append), "jwt-app")
         self.assertEqual(pauses, [3])
 
+    def test_reveil_sablier_mesure_15_12_aboutit(self):
+        # Mesuré le 15/12 : 1re requête expirée (15 s), puis 307 pendant ~25 s, puis la vraie réponse. Le run 49495611310
+        # abandonnait après 4 essais (~19 s) : il faut tenir au moins 60 s de réveil.
+        reveil = [urllib.error.URLError("timed out")] + [erreur(307) for _ in range(8)]
+        pauses = []
+        hub = FauxHub(*reveil, Reponse(json.dumps({"access_token": "mcps_x"})), ok_app())
+        self.assertEqual(js.jeton("https://hub.test", "id", "sec", ouvrir=hub, attendre=pauses.append), "jwt-app")
+        self.assertGreaterEqual(sum(pauses), 60)
+
+    def test_budget_d_attente_borne(self):
+        # Le budget couvre un réveil (>= 90 s cumulées) sans jamais pendre la CI (< 4 min) ni une pause > 10 s.
+        pauses = [js.pause(e) for e in range(1, js.ESSAIS)]
+        self.assertGreaterEqual(sum(pauses), 90)
+        self.assertLess(sum(pauses), 240)
+        self.assertLessEqual(max(pauses), 10)
+
     def test_refus_4xx_definitif_sans_reessai(self):
         hub = FauxHub(erreur(401, '{"error":"invalid_client"}'))
         with self.assertRaises(js.Refus):

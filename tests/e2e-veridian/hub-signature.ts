@@ -96,7 +96,10 @@ export function oublierJeton(): void {
 
 // Le Hub de staging peut dormir (Sablier) : le premier appel prend une redirection ou une page d'attente. On réessaie
 // ce qui n'est pas un refus du Hub (réseau, 3xx, 5xx, réponse qui n'est pas du JSON) ; un 4xx casse tout de suite.
-export const JETON_ESSAIS = 4
+// 15/12 : 4 essais (~19 s) ne couvraient pas un réveil mesuré à ~45 s (run 49495611310 rouge). 16 essais, pauses
+// 3, 6, 9 puis 10 s : ~140 s de réveil au plus. Même règle que scripts/e2e/jeton_service.py.
+export const JETON_ESSAIS = 16
+const jetonPause = (essai: number) => Math.min(3000 * essai, 10_000)
 async function demanderJeton(
   url: string,
   form: Record<string, string>,
@@ -127,7 +130,7 @@ async function demanderJeton(
       if (e?.definitif) throw e
       derniere = e?.message ?? String(e)
     }
-    if (essai < JETON_ESSAIS) await attendre(3000 * essai)
+    if (essai < JETON_ESSAIS) await attendre(jetonPause(essai))
   }
   throw new Error(`jeton de service : ${form.grant_type} non abouti après ${JETON_ESSAIS} essais (${derniere})`)
 }
