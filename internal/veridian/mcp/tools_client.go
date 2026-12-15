@@ -89,7 +89,7 @@ var clientTools = []tool{
 		Method: http.MethodPost, Path: "/api/transactional.create", Props: map[string]any{"notification": obj("notification")}},
 	{Name: "transactional_delete", Description: "Supprime une notification.", Resource: domain.PermissionResourceTransactional, Write: true, Destructive: true,
 		Method: http.MethodPost, Path: "/api/transactional.delete", Props: map[string]any{"id": str("id")}},
-	{Name: "transactional_test_template", Description: "ENVOIE un vrai mail. Envoie un essai d'une notification transactionnelle à une adresse.", Resource: domain.PermissionResourceTransactional, Write: true,
+	{Name: "transactional_test_template", Description: "ENVOIE un vrai mail. Envoie un essai d'une notification transactionnelle à une adresse.", Resource: domain.PermissionResourceTransactional, Write: true, Destructive: true,
 		Method: http.MethodPost, Path: "/api/transactional.testTemplate", Props: map[string]any{"template_id": str("template_id"), "integration_id": str("integration_id"), "sender_id": str("sender_id"), "recipient_email": str("recipient_email"), "language": str("language"), "email_options": obj("email_options")}},
 	{Name: "transactional_update", Description: "Met à jour une notification transactionnelle.", Resource: domain.PermissionResourceTransactional, Write: true,
 		Method: http.MethodPost, Path: "/api/transactional.update", Props: map[string]any{"id": str("id"), "updates": obj("updates")}},

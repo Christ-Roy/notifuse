@@ -254,7 +254,7 @@ RESSOURCES = [
     ("/api/lists.", "Lists"), ("/api/tasks.", "Workspace"), ("/api/contacts.", "Contacts"),
 ]
 LECTURE = re.compile(r"\.(list|get|getPublished|getByIDs|getContactsByList|deliveries|eventTypes|usage|state|events|raw|attachment|rapport|config|report|lists|members|listAPIKeys|refreshGlobalFeed|testRecipientFeed)$")
-DESTRUCTIF = re.compile(r"(delete|send|reply|schedule|sendToIndividual|selectWinner|cancel|reset|regenerateSecret|import|subscribe|enroll|resetContact|publish|unpublish|clear|test)$", re.I)
+DESTRUCTIF = re.compile(r"(delete|send|reply|schedule|sendToIndividual|selectWinner|cancel|reset|regenerateSecret|import|subscribe|enroll|resetContact|publish|unpublish|clear|test|testTemplate)$", re.I)
 
 
 def nom_outil(route):
