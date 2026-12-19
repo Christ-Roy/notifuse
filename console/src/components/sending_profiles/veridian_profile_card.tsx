@@ -200,6 +200,13 @@ export function VeridianProfileCard({ profile, all, isOwner, busy, onAction, now
               {inbox.folder ? `, ${inbox.folder}` : ''}) {t`Replies and bounces`}
             </Text>
           </div>
+        ) : profile.type === 'gmail_hub' ? (
+          // Fiche 112 : un Gmail relié au Hub n'a pas de boîte IMAP ; ses réponses arrivent par le domaine de réponse
+          // de Veridian, rangées et classées dans la boîte de réception, rattachées à leur envoi.
+          <div data-testid="inbox-hub-replies">
+            <Text>{t`Replies received by Veridian`}</Text>
+            <Text type="secondary"> {t`(reply address on our domain, filed in the inbox and classified)`}</Text>
+          </div>
         ) : (
           <div>
             <Text type="secondary">{t`No linked inbox`}</Text>

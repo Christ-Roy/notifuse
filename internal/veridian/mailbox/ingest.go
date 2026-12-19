@@ -69,6 +69,8 @@ func (g *Ingestor) IngestRaw(ctx context.Context, ws string, box BoxInfo, ref Ma
 		}
 	}
 	storedForms := storedFormsOf(ws, cands)
+	// VER-297 : l'adresse de réponse porte l'envoi (Gmail réécrit le Message-ID) ; son id complet est un sent_ref.
+	storedForms = append(ReplyTokenSentRefs(ws, p.To), storedForms...)
 	hits, err := g.store.FindByIDs(ctx, ws, cands, storedForms)
 	if err != nil {
 		return nil, false, fmt.Errorf("recherche des références: %w", err)
@@ -411,4 +413,14 @@ func formatAddr(name, addr string) string {
 		return addr
 	}
 	return fmt.Sprintf("%q <%s>", name, addr)
+}
+
+// ReplyTokenSentRefs : les envois (sent_ref = <espace>_<uuid>) désignés par les adresses de réponse à jeton parmi les
+// destinataires (VER-297). Gmail réécrit le Message-ID d'un envoi par le Hub ; le jeton, lui, revient toujours.
+func ReplyTokenSentRefs(ws string, recipients []string) []string {
+	var out []string
+	for _, token := range domain.VeridianReplyTokensIn(recipients) {
+		out = append(out, ws+"_"+token)
+	}
+	return out
 }

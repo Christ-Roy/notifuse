@@ -42,6 +42,13 @@ describe('carte de profil: identité', () => {
     expect(screen.getByText(/Robert Brunon <robert@a.example>/)).toBeInTheDocument()
   })
 
+  it('Gmail relié au Hub : réponses reçues par Veridian, jamais « aucune boîte liée » (fiche 112)', () => {
+    renderCard(profile('a', { name: 'Gmail r@veridian.site', type: 'gmail_hub', return_inbox: null }))
+    expect(screen.getByTestId('inbox-hub-replies')).toBeTruthy()
+    expect(screen.queryByText('No linked inbox')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeTruthy()
+  })
+
   it('type SMTP et Gmail OAuth', () => {
     renderCard(profile('o', { type: 'gmail_oauth' }))
     expect(screen.getByText('Gmail, OAuth')).toBeInTheDocument()

@@ -551,7 +551,6 @@ func TestVeridianReply_resolveRepliedAt(t *testing.T) {
 	assert.WithinDuration(t, time.Now().UTC(), got, 5*time.Second)
 }
 
-
 func TestVeridianReply_Process_StatIncrementFailsButProcessingSucceeds(t *testing.T) {
 	// Mission 2026-10-04 (audit backend) : un echec de IncrementAutomationStat
 	// (bookkeeping stats, veridian_reply_service.go ~L312) ne doit pas faire
@@ -673,4 +672,27 @@ func TestVeridianReply_Detect_MXMessageIDMatch_NeedsNoAuthentication(t *testing.
 	require.NoError(t, err)
 	assert.True(t, det.IsReply)
 	assert.Equal(t, domain.VeridianReplyMatchMessageID, det.MatchType)
+}
+
+// VER-297 : Gmail réécrit le Message-ID d'un envoi par le Hub. Le jeton de l'adresse de réponse désigne l'envoi et
+// PRIME sur l'In-Reply-To cité (qui pointe ici vers un autre envoi) : la bonne séquence s'arrête pour le bon contact.
+func TestVeridianReply_Detect_JetonDeReponsePrimeSurLeMessageID(t *testing.T) {
+	domain.SetVeridianReplyDomain("reponses.veridian.site")
+	t.Cleanup(func() { domain.SetVeridianReplyDomain("") })
+	m, ctrl := newReplyTestMocks(t)
+	defer ctrl.Finish()
+	uuid := "1b2c3d4e-0000-4000-8000-00000000abcd"
+	msg := &domain.VeridianIMAPMessage{
+		WorkspaceID: replyWS,
+		From:        "Collègue <collegue@acme.fr>",
+		To:          []string{"Robert <f13750fc807a+" + uuid + "@reponses.veridian.site>"},
+		Subject:     "Re: proposition",
+		InReplyTo:   "<CA+gmail-reecrit@mail.gmail.com>",
+	}
+	m.messageRepo.EXPECT().FindContactEmailByMessageID(gomock.Any(), replyWS, uuid).Return("Prospect.B@acme.fr", true, nil)
+	det, err := m.svc.DetectReply(context.Background(), msg)
+	require.NoError(t, err)
+	assert.True(t, det.IsReply)
+	assert.Equal(t, "prospect.b@acme.fr", det.ContactEmail, "le contact de l'envoi désigné, pas l'expéditeur")
+	assert.Equal(t, uuid, det.MatchedMessageID)
 }

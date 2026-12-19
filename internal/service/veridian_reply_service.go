@@ -141,6 +141,24 @@ func (s *VeridianReplyService) DetectReply(ctx context.Context, msg *domain.Veri
 		return none, nil
 	}
 
+	// --- 0. JETON DE RÉPONSE (VER-297) : l'adresse de réponse porte l'envoi lui-même. Prime sur le Message-ID, que
+	// Gmail réécrit (profils « Gmail (Hub) ») ; le Message-ID cité reste le secours ci-dessous.
+	{
+		for _, token := range domain.VeridianReplyTokensIn(msg.To) {
+			contactEmail, found, err := s.messageRepo.FindContactEmailByMessageID(ctx, msg.WorkspaceID, token)
+			if err != nil || !found {
+				continue
+			}
+			return domain.VeridianReplyDetection{
+				IsReply:          true,
+				MatchType:        domain.VeridianReplyMatchMessageID,
+				ContactEmail:     domain.VeridianNormalizeEmail(contactEmail),
+				MatchedMessageID: token,
+				ReplyType:        domain.VeridianClassifyReplyType(msg),
+			}, nil
+		}
+	}
+
 	// --- 1. MATCH FORT : Message-ID cité → notre envoi ---
 	localParts := domain.VeridianExtractMessageIDLocalParts(msg.InReplyTo, msg.References)
 	for _, id := range localParts {

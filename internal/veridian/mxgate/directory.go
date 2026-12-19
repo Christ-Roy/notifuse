@@ -39,6 +39,8 @@ type Profiles struct {
 	byAddr   map[string][]*Target
 	catchAll map[string]*Target // domaine -> boîte qui reçoit les adresses sans profil (postmaster@ et abuse@ compris)
 	byReply  map[string]*Target // partie locale de l'adresse de réponse -> boîte du profil
+	// byReplyPrefix : les 12 premiers caractères -> profils, pour la forme <préfixe>+<id de l'envoi> (VER-297)
+	byReplyPrefix map[string][]*Target
 }
 
 // WithReplyDomain ouvre le domaine de réponse partagé (vide : rien ne change).
@@ -94,6 +96,7 @@ func (p *Profiles) load(ctx context.Context) error {
 	}
 	by := map[string][]*Target{}
 	byReply := map[string]*Target{}
+	byReplyPrefix := map[string][]*Target{}
 	first := map[string]map[string]*Target{} // domaine -> espace -> sa boîte de plus petite adresse sur ce domaine
 	for _, w := range l {
 		if w == nil {
@@ -106,7 +109,13 @@ func (p *Profiles) load(ctx context.Context) error {
 				continue
 			}
 			if a := strings.ToLower(strings.TrimSpace(in.EmailProvider.Senders[0].Email)); a != "" {
-				byReply[domain.VeridianReplyLocalPart(in.ID)] = &Target{WorkspaceID: w.ID, ProfileID: in.ID, Address: a, Owners: owners}
+				t := &Target{WorkspaceID: w.ID, ProfileID: in.ID, Address: a, Owners: owners}
+				local := domain.VeridianReplyLocalPart(in.ID)
+				byReply[local] = t
+				if len(local) >= domain.VeridianReplyProfilePrefixLen {
+					k := local[:domain.VeridianReplyProfilePrefixLen]
+					byReplyPrefix[k] = append(byReplyPrefix[k], t)
+				}
 			}
 		}
 		for a, profiles := range owners {
@@ -138,7 +147,7 @@ func (p *Profiles) load(ctx context.Context) error {
 			}
 		}
 	}
-	p.byAddr, p.catchAll, p.byReply, p.loaded = by, catchAll, byReply, p.Now()
+	p.byAddr, p.catchAll, p.byReply, p.byReplyPrefix, p.loaded = by, catchAll, byReply, byReplyPrefix, p.Now()
 	return nil
 }
 
@@ -154,9 +163,22 @@ func (p *Profiles) Lookup(ctx context.Context, address string) (*Target, error) 
 		return nil, err
 	}
 	if p.isReply(a) {
-		local, _, _ := strings.Cut(a, "@")
-		if t := p.byReply[local]; t != nil {
-			return t, nil
+		profile, token, ok := domain.VeridianParseReplyAddress(a, p.ReplyDomain)
+		if !ok {
+			return nil, ErrUnknown
+		}
+		if token == "" {
+			if t := p.byReply[profile]; t != nil {
+				return t, nil
+			}
+			return nil, ErrUnknown
+		}
+		// <préfixe>+<id de l'envoi> : le préfixe désigne le profil ; deux profils au même préfixe = jamais deviné.
+		switch l := p.byReplyPrefix[profile]; {
+		case len(l) == 1:
+			return l[0], nil
+		case len(l) > 1:
+			return nil, ErrAmbiguous
 		}
 		return nil, ErrUnknown
 	}

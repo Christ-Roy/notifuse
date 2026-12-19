@@ -3,7 +3,9 @@ package domain
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
+	"sync"
 )
 
 // Veridian fork — profil « Gmail (Hub) » (19/12/2026, VER-289, fiche 112, CONTRAT-MAIL du Hub).
@@ -127,4 +129,84 @@ type VeridianGmailAccountsResult struct {
 type VeridianHubGmailService interface {
 	GmailAccounts(ctx context.Context, req VeridianGmailAccountsRequest) (*VeridianGmailAccountsResult, error)
 	DisconnectGmail(ctx context.Context, req VeridianDisconnectGmailRequest) error
+}
+
+// Jeton de réponse par envoi (VER-297, 19/12) : Gmail réécrit le Message-ID et le scope gmail.send ne permet pas de
+// relire l'en-tête final ; le rattachement d'une réponse à SON envoi passe donc par l'adresse de réponse elle-même :
+// <12 premiers caractères du profil>+<UUID nu de l'envoi>@<domaine de réponse> (49 caractères de partie locale, 64 permis).
+const VeridianReplyProfilePrefixLen = 12
+
+var veridianReplyTokenRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,48}$`)
+
+// VeridianReplyAddressFor : l'adresse de réponse d'UN envoi. Sans id de message valable, l'adresse du profil seul.
+func VeridianReplyAddressFor(integrationID, messageID, replyDomain string) string {
+	messageID = VeridianBareMessageUUID(messageID) // l'espace est connu à la réception : l'UUID nu suffit et tient en 64
+	l, d := VeridianReplyLocalPart(integrationID), strings.ToLower(strings.TrimSpace(replyDomain))
+	if l == "" || d == "" {
+		return ""
+	}
+	if !veridianReplyTokenRE.MatchString(messageID) || len(l) < VeridianReplyProfilePrefixLen {
+		return l + "@" + d
+	}
+	return l[:VeridianReplyProfilePrefixLen] + "+" + messageID + "@" + d
+}
+
+// VeridianParseReplyAddress lit une adresse de réponse : le préfixe (ou l'id complet) du profil et l'id de l'envoi
+// ("" pour l'ancienne forme sans jeton). ok=false si l'adresse n'est pas sur le domaine de réponse.
+func VeridianParseReplyAddress(address, replyDomain string) (profile, messageID string, ok bool) {
+	a := strings.ToLower(strings.Trim(strings.TrimSpace(address), "<>"))
+	d := strings.ToLower(strings.TrimSpace(replyDomain))
+	at := strings.LastIndexByte(a, '@')
+	if d == "" || at <= 0 || a[at+1:] != d {
+		return "", "", false
+	}
+	// L'id du message garde sa casse d'origine : on la relit dans l'adresse brute.
+	raw := strings.Trim(strings.TrimSpace(address), "<>")
+	local := raw[:strings.LastIndexByte(raw, '@')]
+	profile, messageID, _ = strings.Cut(local, "+")
+	if messageID != "" && !veridianReplyTokenRE.MatchString(messageID) {
+		messageID = ""
+	}
+	return strings.ToLower(profile), messageID, profile != ""
+}
+
+// Le domaine de réponse en vigueur (VERIDIAN_REPLY_DOMAIN), source unique pour l'envoi, la détection et l'ingestion.
+var (
+	veridianReplyDomainMu sync.RWMutex
+	veridianReplyDomain   string
+)
+
+// SetVeridianReplyDomain pose le domaine de réponse, au câblage ("" = éteint).
+func SetVeridianReplyDomain(d string) {
+	veridianReplyDomainMu.Lock()
+	defer veridianReplyDomainMu.Unlock()
+	veridianReplyDomain = strings.ToLower(strings.TrimSpace(d))
+}
+
+// VeridianReplyDomain rend le domaine de réponse en vigueur.
+func VeridianReplyDomain() string {
+	veridianReplyDomainMu.RLock()
+	defer veridianReplyDomainMu.RUnlock()
+	return veridianReplyDomain
+}
+
+// VeridianReplyTokensIn rend les ids d'envoi (UUID nus) portés par des adresses de réponse parmi les destinataires.
+func VeridianReplyTokensIn(recipients []string) []string {
+	d := VeridianReplyDomain()
+	if d == "" {
+		return nil
+	}
+	var out []string
+	for _, r := range recipients {
+		a := strings.TrimSpace(r)
+		if lt := strings.LastIndexByte(a, '<'); lt >= 0 {
+			if gt := strings.IndexByte(a[lt:], '>'); gt >= 0 {
+				a = a[lt+1 : lt+gt]
+			}
+		}
+		if _, token, ok := VeridianParseReplyAddress(a, d); ok && token != "" {
+			out = append(out, token)
+		}
+	}
+	return out
 }

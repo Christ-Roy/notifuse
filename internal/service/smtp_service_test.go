@@ -2549,7 +2549,7 @@ func TestSMTPService_SendEmail_VeridianHubGmailRemetLeMIMEAuHub(t *testing.T) {
 	assert.Equal(t, "message-123", got[3])
 	assert.Contains(t, got[2], "Subject: Bonjour")
 	assert.Contains(t, got[2], "prospect@example.com")
-	assert.Contains(t, got[2], "Reply-To: <9f1c2a3b000040008000000000000001@reponses.veridian.site>")
+	assert.Contains(t, got[2], "Reply-To: <9f1c2a3b0000+message-123@reponses.veridian.site>", "le jeton de l'envoi voyage dans l'adresse de réponse")
 
 	hub.err = domain.ErrHubGmailQuota
 	err := service.SendEmail(context.Background(), request)

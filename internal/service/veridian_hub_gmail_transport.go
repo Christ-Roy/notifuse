@@ -45,29 +45,22 @@ func veridianSendViaHub(ctx context.Context, request domain.SendEmailProviderReq
 	return true, nil
 }
 
-// Adresse de réponse sur notre domaine (VER-296, fiche 112). Les réponses à un profil « Gmail (Hub) » arriveraient dans
-// Gmail, que Notifuse ne lit pas (pas de CASA) : elles vont donc à <profil>@VERIDIAN_REPLY_DOMAIN, que le MX de Notifuse
-// reçoit, range dans la boîte du profil et fait classer. Un Reply-To choisi par l'utilisateur est respecté.
-var (
-	veridianReplyDomainMu sync.RWMutex
-	veridianReplyDomain   string
-)
+// Adresse de réponse sur notre domaine (VER-296, VER-297, fiche 112). Les réponses à un profil « Gmail (Hub) »
+// arriveraient dans Gmail, que Notifuse ne lit pas (pas de CASA) : elles vont donc à
+// <profil>+<envoi>@VERIDIAN_REPLY_DOMAIN, que le MX de Notifuse reçoit, range dans la boîte du profil et rattache à son
+// envoi par le jeton. Un Reply-To choisi par l'utilisateur est respecté.
 
 // SetVeridianReplyDomain pose le domaine de réponse (VERIDIAN_REPLY_DOMAIN), au câblage.
-func SetVeridianReplyDomain(d string) {
-	veridianReplyDomainMu.Lock()
-	defer veridianReplyDomainMu.Unlock()
-	veridianReplyDomain = d
-}
+func SetVeridianReplyDomain(d string) { domain.SetVeridianReplyDomain(d) }
+
+// veridianReplyDomainNow : le domaine de réponse en vigueur ("" = éteint).
+func veridianReplyDomainNow() string { return domain.VeridianReplyDomain() }
 
 // veridianDefaultReplyTo rend le Reply-To à poser : celui de la demande s'il existe, sinon, pour un profil Gmail (Hub),
-// l'adresse de réponse du profil.
+// l'adresse de réponse de CET envoi (jeton = id du message, VER-297).
 func veridianDefaultReplyTo(request domain.SendEmailProviderRequest) string {
 	if request.EmailOptions.ReplyTo != "" || !request.Provider.VeridianIsHubGmailProfile() {
 		return request.EmailOptions.ReplyTo
 	}
-	veridianReplyDomainMu.RLock()
-	d := veridianReplyDomain
-	veridianReplyDomainMu.RUnlock()
-	return domain.VeridianReplyAddress(request.IntegrationID, d)
+	return domain.VeridianReplyAddressFor(request.IntegrationID, request.MessageID, veridianReplyDomainNow())
 }

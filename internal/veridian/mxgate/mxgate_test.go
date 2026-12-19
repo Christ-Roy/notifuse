@@ -371,3 +371,27 @@ func TestReceive_DomaineDeReponse(t *testing.T) {
 		t.Fatalf("serveur sans domaine de réponse : 550, %v", err)
 	}
 }
+
+// VER-297 : <préfixe de 12>+<envoi>@domaine de réponse va dans la boîte du profil ; un préfixe partagé par deux profils
+// n'est jamais deviné (451), un préfixe inconnu est refusé.
+func TestReceive_DomaineDeReponse_JetonParEnvoi(t *testing.T) {
+	a := &domain.Workspace{ID: "a", Integrations: []domain.Integration{{ID: "f13750fc-807a-4ff3-9365-d414db051d19", Type: domain.IntegrationTypeEmail,
+		EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "r@veridian.site"}}}}}}
+	b := &domain.Workspace{ID: "b", Integrations: []domain.Integration{
+		{ID: "aaaaaaaa-aaaa-4000-8000-000000000001", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "x@b.fr"}}}},
+		{ID: "aaaaaaaa-aaaa-4000-8000-000000000002", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Senders: []domain.EmailSender{{Email: "y@b.fr"}}}}}}
+	p := NewProfiles(&lister{ws: []*domain.Workspace{a, b}}, nil).WithReplyDomain("reponses.test")
+	got, err := p.Lookup(context.Background(), "f13750fc807a+1b2c3d4e-0000-4000-8000-00000000abcd@reponses.test")
+	if err != nil || got.WorkspaceID != "a" || got.ProfileID != "f13750fc-807a-4ff3-9365-d414db051d19" {
+		t.Fatalf("jeton par envoi : %+v %v", got, err)
+	}
+	if _, err := p.Lookup(context.Background(), "aaaaaaaaaaaa+tok@reponses.test"); !errors.Is(err, ErrAmbiguous) {
+		t.Fatalf("préfixe partagé : jamais deviné, %v", err)
+	}
+	if _, err := p.Lookup(context.Background(), "ffffffffffff+tok@reponses.test"); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("préfixe inconnu : refusé, %v", err)
+	}
+	if got, err := p.Lookup(context.Background(), "f13750fc807a4ff39365d414db051d19@reponses.test"); err != nil || got.WorkspaceID != "a" {
+		t.Fatalf("l'ancienne forme reste reçue : %v", err)
+	}
+}

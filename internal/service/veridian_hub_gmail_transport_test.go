@@ -112,3 +112,17 @@ func TestVeridianJoinMarketingPool_RepartitionEntreBoites(t *testing.T) {
 	veridianJoinMarketingPool(vide, "gmail-a")
 	assert.Equal(t, []string{"gmail-a"}, vide.Settings.VeridianMarketingEmailProviderIDs)
 }
+
+// VER-297 : le Reply-To d'un envoi porte le jeton de CET envoi (UUID nu, préfixe d'espace retiré) ; le domaine de
+// réponse est celui du domaine (source unique), éteint = aucun Reply-To imposé.
+func TestVeridianDefaultReplyTo_JetonDeLEnvoi(t *testing.T) {
+	SetVeridianReplyDomain("reponses.veridian.site")
+	defer SetVeridianReplyDomain("")
+	assert.Equal(t, "reponses.veridian.site", veridianReplyDomainNow())
+	req := domain.SendEmailProviderRequest{Provider: hubProvider(), IntegrationID: "f13750fc-807a-4ff3-9365-d414db051d19",
+		MessageID: "robertbrunon_1b2c3d4e-0000-4000-8000-00000000abcd"}
+	assert.Equal(t, "f13750fc807a+1b2c3d4e-0000-4000-8000-00000000abcd@reponses.veridian.site", veridianDefaultReplyTo(req))
+	SetVeridianReplyDomain("")
+	assert.Equal(t, "", veridianReplyDomainNow())
+	assert.Equal(t, "", veridianDefaultReplyTo(req), "domaine de réponse éteint : rien n'est imposé")
+}

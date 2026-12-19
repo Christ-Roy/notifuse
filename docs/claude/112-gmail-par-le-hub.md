@@ -32,8 +32,11 @@ Gmail sont tenus par profil et affichés. Contrat : `veridian-hub/docs/CONTRAT-M
 
 ## Réponses sur notre domaine (VER-296)
 
-- Un profil Gmail (Hub) reçoit `Reply-To: <id du profil sans tirets>@reponses.veridian.site` (`VERIDIAN_REPLY_DOMAIN`),
-  sauf Reply-To choisi par l'utilisateur. MX `reponses.veridian.site` → `mx.veridian.site` (Cloudflare, posé le 19/12).
+- Un envoi d'un profil Gmail (Hub) porte `Reply-To: <12 premiers caractères du profil>+<UUID nu de l'envoi>@reponses.veridian.site`
+  (`VERIDIAN_REPLY_DOMAIN`), sauf Reply-To choisi par l'utilisateur. **Le jeton rattache la réponse à SON envoi** : Gmail
+  réécrit le Message-ID (mesuré le 19/12) et gmail.send ne permet pas de relire l'en-tête final. Détection (arrêt de
+  séquence) et ingestion (« en réponse à ») lisent le jeton AVANT In-Reply-To, qui reste le secours. Préfixe partagé par
+  deux profils : 451, jamais deviné. L'ancienne forme `<id du profil>@` reste reçue. MX `reponses.veridian.site` → `mx.veridian.site` (Cloudflare, posé le 19/12).
 - Le MX (`mxgate.Profiles.WithReplyDomain`) range `<id>@` dans la boîte du profil, quel que soit l'espace ; aucune autre
   adresse du domaine n'est reçue (550, pas d'attrape-tout). Rapprochement par Message-ID cité, sortie de séquence et
   classement (`104`) : inchangés.

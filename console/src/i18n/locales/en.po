@@ -63,6 +63,10 @@ msgstr "(no subject)"
 msgid "(original: {0})"
 msgstr "(original: {0})"
 
+#: src/components/sending_profiles/veridian_profile_card.tsx
+msgid "(reply address on our domain, filed in the inbox and classified)"
+msgstr "(reply address on our domain, filed in the inbox and classified)"
+
 #: src/components/veridian_soft_delete_banner.tsx
 #: src/components/veridian_soft_delete_banner.tsx
 msgid "(unknown date)"
@@ -11202,6 +11206,10 @@ msgstr "Replies by sequence"
 #: src/components/prospection/veridian_prospection_replies.tsx
 msgid "Replies counted in the total that no live sequence carries (contacts of deleted sequences, matching by sender)."
 msgstr "Replies counted in the total that no live sequence carries (contacts of deleted sequences, matching by sender)."
+
+#: src/components/sending_profiles/veridian_profile_card.tsx
+msgid "Replies received by Veridian"
+msgstr "Replies received by Veridian"
 
 #: src/components/mail/veridian_inbox_tile.tsx
 msgid "Replies to handle"
