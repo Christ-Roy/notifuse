@@ -23,6 +23,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
@@ -156,7 +158,7 @@ func (c *Client) Deconnecter(ctx context.Context, hubUserID, accountID string) e
 func (c *Client) Send(ctx context.Context, hubUserID, accountID string, mime []byte, idempotencyKey string) error {
 	body, _ := json.Marshal(map[string]any{
 		"hub_user_id": hubUserID, "account_id": accountID, "raw_mime_base64": base64.StdEncoding.EncodeToString(mime),
-		"idempotency_key": idempotencyKey, "app_source": "notifuse",
+		"idempotency_key": IdempotencyUUID(idempotencyKey), "app_source": "notifuse",
 	})
 	st, raw, err := c.do(ctx, http.MethodPost, "/api/mail/gmail/envoyer", body)
 	if err != nil {
@@ -185,3 +187,13 @@ func (c *Client) Send(ctx context.Context, hubUserID, accountID string, mime []b
 }
 
 var _ domain.VeridianHubMail = (*Client)(nil)
+
+// IdempotencyUUID : la clé d'idempotence que le Hub exige est un UUID (mesuré en prod le 19/12 : 400 invalid_payload
+// pour « robertbrunon_<uuid> »). L'UUID nu de l'envoi s'il y en a un, sinon un UUID stable dérivé de l'id : une
+// relance du même envoi garde la même clé, deux envois n'ont jamais la même.
+func IdempotencyUUID(messageID string) string {
+	if u, err := uuid.Parse(domain.VeridianBareMessageUUID(messageID)); err == nil {
+		return u.String()
+	}
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("notifuse-message:"+messageID)).String()
+}

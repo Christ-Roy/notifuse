@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -122,7 +123,7 @@ func TestSend_RemetLeMIMEEtLIdempotence(t *testing.T) {
 	require.NoError(t, New(srv.URL, "id", "secret").Send(context.Background(), "u1", "acc1", mime, "msg-1"))
 	got, _ := base64.StdEncoding.DecodeString(f.envoi["raw_mime_base64"].(string))
 	assert.Equal(t, mime, got)
-	assert.Equal(t, "msg-1", f.envoi["idempotency_key"])
+	assert.Equal(t, IdempotencyUUID("msg-1"), f.envoi["idempotency_key"])
 	assert.Equal(t, "acc1", f.envoi["account_id"])
 	assert.Equal(t, "notifuse", f.envoi["app_source"])
 }
@@ -153,4 +154,23 @@ func TestNew_SansConfigurationRendNil(t *testing.T) {
 	assert.Nil(t, New("", "id", "s"))
 	assert.Nil(t, New("https://hub", "", "s"))
 	assert.Nil(t, New("https://hub", "id", ""))
+}
+
+// Prod, 19/12 : le Hub refusait (400 invalid_payload) la clé « robertbrunon_<uuid> » ; il exige un UUID.
+func TestIdempotencyUUID(t *testing.T) {
+	assert.Equal(t, "6ad55bba-00e4-41a0-be73-f8f9542207e7", IdempotencyUUID("robertbrunon_6ad55bba-00e4-41a0-be73-f8f9542207e7"))
+	assert.Equal(t, "6ad55bba-00e4-41a0-be73-f8f9542207e7", IdempotencyUUID("6ad55bba-00e4-41a0-be73-f8f9542207e7"))
+	a, b := IdempotencyUUID("message-123"), IdempotencyUUID("message-123")
+	assert.Equal(t, a, b, "une relance garde la même clé")
+	assert.NotEqual(t, a, IdempotencyUUID("message-124"))
+	_, err := uuid.Parse(a)
+	assert.NoError(t, err)
+}
+
+func TestSend_CleIdempotenceToujoursUnUUID(t *testing.T) {
+	f := &fauxHub{}
+	srv := f.serve(t)
+	defer srv.Close()
+	require.NoError(t, New(srv.URL, "id", "secret").Send(context.Background(), "u1", "acc1", []byte("x"), "robertbrunon_6ad55bba-00e4-41a0-be73-f8f9542207e7"))
+	assert.Equal(t, "6ad55bba-00e4-41a0-be73-f8f9542207e7", f.envoi["idempotency_key"])
 }
