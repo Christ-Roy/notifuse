@@ -360,3 +360,29 @@ func TestVeridianGmailAccountsEtDeconnexion(t *testing.T) {
 		assert.Len(t, hub.deco, 1, "un profil SMTP ne se « déconnecte » pas")
 	})
 }
+
+// Prod, 19/12 : la session de Robert (connecté par le Hub) ne portait pas son hub_user_id, 400 « compte non relié ».
+// Le hub_user_id se lit alors en base ; une personne vraiment non reliée reste refusée.
+func TestVeridianHubUser_LuEnBaseQuandLaSessionNeLePortePas(t *testing.T) {
+	hub := &fauxHubComptes{comptes: []domain.VeridianHubGmailAccount{{Email: "r@gmail.com", AccountID: "acc1"}}}
+	svc, repo, auth := newHubCreateService(t, hub)
+	svc.SetHubUserResolver(func(_ context.Context, userID string) (string, error) {
+		if userID == "u1" {
+			return "hub-lu-en-base", nil
+		}
+		return "", nil
+	})
+	expectHubOwner(auth, repo, "")
+	repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1"}, nil)
+	res, err := svc.GmailAccounts(context.Background(), domain.VeridianGmailAccountsRequest{WorkspaceID: "ws1"})
+	require.NoError(t, err)
+	require.Len(t, res.Comptes, 1)
+
+	svc.SetHubUserResolver(func(context.Context, string) (string, error) { return "", nil })
+	expectHubOwner(auth, repo, "")
+	repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1"}, nil)
+	_, err = svc.GmailAccounts(context.Background(), domain.VeridianGmailAccountsRequest{WorkspaceID: "ws1"})
+	var v domain.ValidationError
+	require.ErrorAs(t, err, &v)
+	assert.Contains(t, v.Message, "non relié")
+}

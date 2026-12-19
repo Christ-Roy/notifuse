@@ -932,6 +932,11 @@ func (a *App) veridianInitHandlers() error {
 	profileCreate := service.NewVeridianEmailProfileCreateService(a.workspaceRepo, a.authService, a.config.Security.SecretKey, a.logger)
 	if hubMail != nil {
 		profileCreate = service.NewVeridianEmailProfileCreateService(a.workspaceRepo, a.authService, a.config.Security.SecretKey, a.logger, hubMail)
+		if r, ok := profileCreate.(interface {
+			SetHubUserResolver(func(context.Context, string) (string, error))
+		}); ok && a.db != nil {
+			r.SetHubUserResolver(httpHandler.NewSQLHubUserIDResolver(a.db).GetHubUserID) // la session ne porte pas toujours le hub_user_id
+		}
 	}
 	httpHandler.NewVeridianEmailProfileCreateHandler(profileCreate, getJWTSecret, a.logger).RegisterRoutes(a.mux)
 

@@ -25,6 +25,14 @@ type veridianEmailProfileCreateService struct {
 	secretKey   string
 	logger      logger.Logger
 	hubMail     domain.VeridianHubMail // profil « Gmail (Hub) » ; nil : type refusé (fiche 112)
+	// hubUserOf lit le hub_user_id de la personne en base (l'utilisateur de la session ne le porte pas toujours :
+	// mesuré en prod le 19/12, 400 « compte non relié » pour Robert connecté par le Hub).
+	hubUserOf func(ctx context.Context, userID string) (string, error)
+}
+
+// SetHubUserResolver branche la lecture du hub_user_id en base (câblage).
+func (s *veridianEmailProfileCreateService) SetHubUserResolver(f func(ctx context.Context, userID string) (string, error)) {
+	s.hubUserOf = f
 }
 
 func NewVeridianEmailProfileCreateService(
@@ -134,7 +142,7 @@ func veridianBuildProfileFromRequest(req domain.VeridianCreateEmailProfileReques
 			sender.Name = email
 		}
 		return &domain.EmailProvider{
-			Kind:                     domain.EmailProviderKindSMTP,
+			Kind: domain.EmailProviderKindSMTP,
 			SMTP: &domain.SMTPSettings{Host: domain.VeridianHubGmailHost, Port: 443, UseTLS: true, AuthType: "basic", Username: email,
 				VeridianHubUserID: req.HubUserID, VeridianHubMailAccountID: req.HubMailAccountID},
 			Senders:                  []domain.EmailSender{sender},
@@ -194,14 +202,19 @@ func veridianBuildProfileFromRequest(req domain.VeridianCreateEmailProfileReques
 // Profils « Gmail (Hub) » (VER-289, VER-297, fiche 112). La personne est celle qui est authentifiée ; ses comptes sont
 // lus au Hub, jamais crus de la requête. Un appel crée un profil par Gmail relié qui n'en a pas encore dans l'espace :
 // rejouable, et un retour de consentement manqué se rattrape au clic suivant.
-func (s *veridianEmailProfileCreateService) hubUser(user *domain.User) (string, error) {
+func (s *veridianEmailProfileCreateService) hubUser(ctx context.Context, user *domain.User) (string, error) {
 	if s.hubMail == nil {
 		return "", domain.NewValidationError("profil Gmail par le Hub indisponible sur ce serveur")
 	}
-	if user == nil || user.HubUserID == nil || strings.TrimSpace(*user.HubUserID) == "" {
-		return "", domain.NewValidationError("compte non relié au Hub : se connecter par Veridian")
+	if user != nil && user.HubUserID != nil && strings.TrimSpace(*user.HubUserID) != "" {
+		return *user.HubUserID, nil
 	}
-	return *user.HubUserID, nil
+	if user != nil && s.hubUserOf != nil {
+		if id, err := s.hubUserOf(ctx, user.ID); err == nil && strings.TrimSpace(id) != "" {
+			return id, nil
+		}
+	}
+	return "", domain.NewValidationError("compte non relié au Hub : se connecter par Veridian")
 }
 
 func veridianHubProfilesByAccount(ws *domain.Workspace) map[string]string {
@@ -215,7 +228,7 @@ func veridianHubProfilesByAccount(ws *domain.Workspace) map[string]string {
 }
 
 func (s *veridianEmailProfileCreateService) createHubGmailProfiles(ctx context.Context, user *domain.User, workspace *domain.Workspace, req domain.VeridianCreateEmailProfileRequest) (*domain.VeridianCreateEmailProfileResult, error) {
-	hubUserID, err := s.hubUser(user)
+	hubUserID, err := s.hubUser(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +314,7 @@ func (s *veridianEmailProfileCreateService) GmailAccounts(ctx context.Context, r
 	if err != nil {
 		return nil, err
 	}
-	hubUserID, err := s.hubUser(user)
+	hubUserID, err := s.hubUser(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +338,7 @@ func (s *veridianEmailProfileCreateService) DisconnectGmail(ctx context.Context,
 	if err != nil {
 		return err
 	}
-	hubUserID, err := s.hubUser(user)
+	hubUserID, err := s.hubUser(ctx, user)
 	if err != nil {
 		return err
 	}
