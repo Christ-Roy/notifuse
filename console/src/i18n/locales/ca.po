@@ -14028,6 +14028,10 @@ msgstr ""
 #~ msgid "The relay refused the message"
 #~ msgstr ""
 
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "The request expired before your approval at Google. Click « Connect Gmail » again."
+msgstr ""
+
 #: src/pages/AnalyticsPage.tsx
 msgid "The requested workspace could not be found."
 msgstr "No s'ha pogut trobar l'espai de treball sol·licitat."

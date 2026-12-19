@@ -14,8 +14,8 @@ import { veridianApi } from '../../services/api/veridian'
 
 export const VERIDIAN_HUB_DEFAUT = 'https://app.veridian.site'
 export const MESSAGE_GMAIL = 'veridian-gmail-relie'
-export type MailStatus = 'connected' | 'denied' | 'limit_reached' | 'deja_relie' | 'invalid_state' | 'oauth_failed'
-const STATUTS: MailStatus[] = ['connected', 'denied', 'limit_reached', 'deja_relie', 'invalid_state', 'oauth_failed']
+export type MailStatus = 'connected' | 'denied' | 'limit_reached' | 'deja_relie' | 'expired' | 'invalid_state' | 'oauth_failed'
+const STATUTS: MailStatus[] = ['connected', 'denied', 'limit_reached', 'deja_relie', 'expired', 'invalid_state', 'oauth_failed']
 
 /** L'adresse du consentement au Hub, qui revient sur `retour` (https, hôte autorisé par le Hub). */
 export function urlConnexionGmail(hubUrl: string | undefined, retour: string): string {
@@ -59,6 +59,8 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
         return t`Your plan's limit of connected Gmail accounts is reached.`
       case 'deja_relie':
         return t`This Gmail account is already connected by someone else.`
+      case 'expired':
+        return t`The request expired before your approval at Google. Click « Connect Gmail » again.`
       case 'invalid_state':
         return t`The connection took too long or was opened twice: try again.`
       default:

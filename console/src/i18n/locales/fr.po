@@ -14028,6 +14028,10 @@ msgstr "Le relais l'a accepté ; il est dans la conversation."
 #~ msgid "The relay refused the message"
 #~ msgstr "Le relais a refusé le mail"
 
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "The request expired before your approval at Google. Click « Connect Gmail » again."
+msgstr "La demande a expiré avant votre accord chez Google. Relancez « Connecter Gmail »."
+
 #: src/pages/AnalyticsPage.tsx
 msgid "The requested workspace could not be found."
 msgstr "L'espace de travail demandé est introuvable."

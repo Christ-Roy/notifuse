@@ -22,6 +22,7 @@ describe('Connecter Gmail (fiche 112)', () => {
   it('ne retient que les statuts du contrat', () => {
     expect(statutRetour('?mail_status=connected')).toBe('connected')
     expect(statutRetour('?mail_status=limit_reached&x=1')).toBe('limit_reached')
+    expect(statutRetour('?mail_status=expired')).toBe('expired')
     expect(statutRetour('?mail_status=<script>')).toBeNull()
     expect(statutRetour('')).toBeNull()
   })
