@@ -24,6 +24,13 @@ export function urlConnexionGmail(hubUrl: string | undefined, retour: string): s
 }
 
 /** « 2 / 5 Gmail connected » (limite du plan au Hub), « 2 Gmail connected » sans limite, rien sans boîte. */
+/** Réponse du serveur ramenée à une forme sûre : une réponse incomplète (serveur ancien, proxy) ne casse jamais la page. */
+export function comptesSurs(r: unknown): GmailAccounts | null {
+  if (!r || typeof r !== 'object' || !Array.isArray((r as GmailAccounts).comptes)) return null
+  const a = r as GmailAccounts
+  return { comptes: a.comptes, limite: typeof a.limite === 'number' ? a.limite : null }
+}
+
 /** La page de retour : cette page, sans ses paramètres (le Hub y ajoute ?mail_status=…). */
 export function urlRetour(location: Pick<Location, 'origin' | 'pathname'>): string {
   return `${location.origin}${location.pathname}`
@@ -64,7 +71,7 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
 
   const relire = useCallback(async () => {
     try {
-      setComptes(await emailProfilesCreateService.gmailAccounts(workspaceId))
+      setComptes(comptesSurs(await emailProfilesCreateService.gmailAccounts(workspaceId)))
     } catch {
       setComptes(null) // serveur sans le Hub, ou personne non reliée : le bouton reste, sans compteur
     }

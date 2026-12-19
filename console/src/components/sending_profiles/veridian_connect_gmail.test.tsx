@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { statutRetour, urlConnexionGmail, urlRetour, VERIDIAN_HUB_DEFAUT } from './veridian_connect_gmail'
+import { comptesSurs, statutRetour, urlConnexionGmail, urlRetour, VERIDIAN_HUB_DEFAUT } from './veridian_connect_gmail'
 
 describe('Connecter Gmail (fiche 112)', () => {
   it('ouvre le consentement du Hub avec la page de retour encodée', () => {
@@ -24,5 +24,13 @@ describe('Connecter Gmail (fiche 112)', () => {
     expect(statutRetour('?mail_status=limit_reached&x=1')).toBe('limit_reached')
     expect(statutRetour('?mail_status=<script>')).toBeNull()
     expect(statutRetour('')).toBeNull()
+  })
+
+  it('une réponse incomplète du serveur ne casse jamais la page (E2E du 19/12 : {} faisait planter le rendu)', () => {
+    expect(comptesSurs({})).toBeNull()
+    expect(comptesSurs(null)).toBeNull()
+    expect(comptesSurs({ comptes: 'x' })).toBeNull()
+    expect(comptesSurs({ comptes: [] })).toEqual({ comptes: [], limite: null })
+    expect(comptesSurs({ comptes: [], limite: 5 })).toEqual({ comptes: [], limite: 5 })
   })
 })

@@ -215,6 +215,14 @@ describe('page Profils d\'envoi', () => {
     )
   })
 
+  it('une réponse incomplète du Hub laisse la page entière (bouton sans compteur)', async () => {
+    vi.mocked(emailProfilesCreateService.gmailAccounts).mockResolvedValueOnce({} as never)
+    renderPage()
+    expect(await screen.findByText('nord-propre-1')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Connect Gmail/ })).toBeTruthy()
+    expect(screen.queryByText(/Gmail connected/)).toBeNull()
+  })
+
   it('le compteur montre les Gmail reliés face à la limite du plan', async () => {
     renderPage()
     expect(await screen.findByText('0 / 5 Gmail connected')).toBeTruthy()

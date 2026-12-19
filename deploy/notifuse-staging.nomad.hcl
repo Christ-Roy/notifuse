@@ -294,8 +294,8 @@ VERIDIAN_OIDC_CLIENT_SECRET={{ .VERIDIAN_OIDC_CLIENT_SECRET }}{{ end }}{{ end }}
 # Classifieur d'intérêt (fiche 104) : clés lues si elles existent dans nomad/jobs/notifuse-staging ; absentes = rien, sans erreur.
 {{ with nomadVar "nomad/jobs/notifuse-staging" }}{{ if .CLASSIFIEUR_URL }}CLASSIFIEUR_URL={{ .CLASSIFIEUR_URL }}{{ end }}{{ end }}
 {{ with nomadVar "nomad/jobs/notifuse-staging" }}{{ if .CLASSIFIEUR_TOKEN }}CLASSIFIEUR_TOKEN={{ .CLASSIFIEUR_TOKEN }}{{ end }}{{ end }}
-{{ with nomadVar "nomad/jobs/notifuse-staging" }}{{ if .HUB_MAIL_CLIENT_ID }}HUB_MAIL_CLIENT_ID={{ .HUB_MAIL_CLIENT_ID }}{{ end }}{{ end }}
-{{ with nomadVar "nomad/jobs/notifuse-staging" }}{{ if .HUB_MAIL_CLIENT_SECRET }}HUB_MAIL_CLIENT_SECRET={{ .HUB_MAIL_CLIENT_SECRET }}{{ end }}{{ end }}
+{{ with nomadVar "nomad/jobs/notifuse-staging" }}{{ if .NOTIFUSE_HUB_MAIL_CLIENT_ID }}HUB_MAIL_CLIENT_ID={{ .NOTIFUSE_HUB_MAIL_CLIENT_ID }}{{ end }}{{ end }}
+{{ with nomadVar "nomad/jobs/notifuse-staging" }}{{ if .NOTIFUSE_HUB_MAIL_CLIENT_SECRET }}HUB_MAIL_CLIENT_SECRET={{ .NOTIFUSE_HUB_MAIL_CLIENT_SECRET }}{{ end }}{{ end }}
 {{ with nomadVar "nomad/jobs/notifuse-staging" }}
 DB_PASSWORD={{ .POSTGRES_PASSWORD }}
 SECRET_KEY={{ .NOTIFUSE_SECRET_KEY }}
