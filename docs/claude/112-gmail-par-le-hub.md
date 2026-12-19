@@ -24,8 +24,9 @@ Gmail sont tenus par profil et affichés. Contrat : `veridian-hub/docs/CONTRAT-M
 - **Déconnecter** : `emailProfiles.disconnectGmail` révoque au Hub (seule la personne qui a relié), puis la console
   supprime le profil. `emailProfiles.gmailAccounts` : boîtes reliées, limite, profil de l'espace qui emploie chacune.
 - **Auth** : jeton `mcps_` du compte de service de Mail (portée `mail:envoi`), `client_credentials`, en cache jusqu'à une
-  minute de son expiration, un 401 en reprend un neuf une fois. Variables `HUB_MAIL_CLIENT_ID` / `HUB_MAIL_CLIENT_SECRET`
-  (Variable `nomad/jobs/notifuse`, `-staging`). Absentes : le type `gmail_hub` est refusé, rien d'autre ne change.
+  minute de son expiration, un 401 en reprend un neuf une fois. Compte de service `notifuse-mail` (Hub, portée `mail:envoi`
+  seule) ; clés `NOTIFUSE_HUB_MAIL_CLIENT_ID` / `_SECRET` de la Variable `nomad/jobs/notifuse` (`-staging`), posées par le
+  Hub, rendues au conteneur en `HUB_MAIL_CLIENT_ID` / `HUB_MAIL_CLIENT_SECRET`. Absentes : le type `gmail_hub` est refusé, rien d'autre ne change.
 - **Erreurs du Hub** typées (`domain.ErrHubGmail*`) : 412 à reconnecter, 429 plafond journalier (par boîte), 422 non relié,
   From différent ou plus d'un destinataire. Un profil Hub ne retombe JAMAIS sur un SMTP.
 
