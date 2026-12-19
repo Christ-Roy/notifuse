@@ -28,6 +28,43 @@ func NewVeridianEmailProfileCreateHandler(service domain.VeridianEmailProfileCre
 func (h *VeridianEmailProfileCreateHandler) RegisterRoutes(mux *nethttp.ServeMux) {
 	requireAuth := middleware.NewAuthMiddleware(h.getJWTSecret).RequireAuth()
 	mux.Handle("POST /api/veridian/emailProfiles.create", requireAuth(nethttp.HandlerFunc(h.handle)))
+	// Fiche 112 (VER-297) : les Gmail reliés au Hub de la personne, la limite de son plan, et leur déconnexion.
+	if _, ok := h.service.(domain.VeridianHubGmailService); ok {
+		mux.Handle("GET /api/veridian/emailProfiles.gmailAccounts", requireAuth(nethttp.HandlerFunc(h.handleGmailAccounts)))
+		mux.Handle("POST /api/veridian/emailProfiles.disconnectGmail", requireAuth(nethttp.HandlerFunc(h.handleDisconnectGmail)))
+	}
+}
+
+func (h *VeridianEmailProfileCreateHandler) handleGmailAccounts(w nethttp.ResponseWriter, r *nethttp.Request) {
+	g := h.service.(domain.VeridianHubGmailService)
+	workspaceID := r.URL.Query().Get("workspace_id")
+	res, err := g.GmailAccounts(r.Context(), domain.VeridianGmailAccountsRequest{WorkspaceID: workspaceID})
+	h.respond(w, r, res, err, nethttp.StatusOK)
+}
+
+func (h *VeridianEmailProfileCreateHandler) handleDisconnectGmail(w nethttp.ResponseWriter, r *nethttp.Request) {
+	g := h.service.(domain.VeridianHubGmailService)
+	var req domain.VeridianDisconnectGmailRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		WriteJSONError(w, "invalid JSON body", nethttp.StatusBadRequest)
+		return
+	}
+	err := g.DisconnectGmail(r.Context(), req)
+	h.respond(w, r, map[string]bool{"disconnected": err == nil}, err, nethttp.StatusOK)
+}
+
+func (h *VeridianEmailProfileCreateHandler) respond(w nethttp.ResponseWriter, r *nethttp.Request, res any, err error, ok int) {
+	if err != nil {
+		var validationErr domain.ValidationError
+		if errors.As(err, &validationErr) {
+			WriteJSONError(w, validationErr.Message, nethttp.StatusBadRequest)
+			return
+		}
+		h.logger.WithField("path", r.URL.Path).WithField("error", err.Error()).Error("Gmail (Hub) request failed")
+		WriteAuthAwareError(w, err, "Gmail (Hub) request failed", nethttp.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, ok, res)
 }
 
 func (h *VeridianEmailProfileCreateHandler) handle(w nethttp.ResponseWriter, r *nethttp.Request) {

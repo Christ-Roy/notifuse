@@ -139,6 +139,10 @@ var clientTools = []tool{
 		Method: http.MethodPost, Path: "/api/veridian/sendingDomains.verify", Props: map[string]any{"id": str("id")}},
 	{Name: "templates_move", Description: "Range des templates dans un dossier (le nom « A / B / C » stocké suit)", Resource: domain.PermissionResourceTemplates, Write: true,
 		Method: http.MethodPost, Path: "/api/veridian/templates.move", Props: map[string]any{"id": str("id"), "ids": strs("ids"), "folder_id": str("folder_id"), "folder_path": str("folder_path"), "position": num("position"), "before_id": str("before_id"), "name": str("name")}},
+	{Name: "email_profiles_gmail_accounts", Description: "Gmail reliés au Hub par « Connecter Gmail » : adresse, type, à reconnecter, plafond, limite du plan, profil lié (fiche 112)", Resource: domain.PermissionResourceWorkspace,
+		Method: http.MethodGet, Path: "/api/veridian/emailProfiles.gmailAccounts", Props: map[string]any{}},
+	{Name: "email_profiles_disconnect_gmail", Description: "Révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite.", Resource: domain.PermissionResourceWorkspace, Write: true, Destructive: true,
+		Method: http.MethodPost, Path: "/api/veridian/emailProfiles.disconnectGmail", Props: map[string]any{"integration_id": str("integration_id")}, Required: []string{"integration_id"}},
 }
 
 func init() { catalog = append(catalog, clientTools...) }

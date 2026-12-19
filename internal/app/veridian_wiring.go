@@ -21,12 +21,13 @@ import (
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/service/queue"
 	"github.com/Notifuse/notifuse/internal/veridian/accountgate"
-	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
-	"github.com/Notifuse/notifuse/internal/veridian/hubsignin"
 	"github.com/Notifuse/notifuse/internal/veridian/activite"
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
 	boxaccessmod "github.com/Notifuse/notifuse/internal/veridian/boxaccess/module"
 	"github.com/Notifuse/notifuse/internal/veridian/boxsend"
+	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
+	"github.com/Notifuse/notifuse/internal/veridian/hubmail"
+	"github.com/Notifuse/notifuse/internal/veridian/hubsignin"
 	"github.com/Notifuse/notifuse/internal/veridian/iafils"
 	"github.com/Notifuse/notifuse/internal/veridian/leader"
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
@@ -264,7 +265,7 @@ func (h *veridianHost) RelayTLSConfig() (*tls.Config, error) {
 // veridianState : l'état Veridian de l'App. Embarqué dans App : a.veridianXxx continue de
 // fonctionner, aucun appelant à modifier.
 type veridianState struct {
-	veridianMockDB             bool // posé par WithMockDB : assemblage de test, les migrations Veridian ne sont pas jouées
+	veridianMockDB             bool        // posé par WithMockDB : assemblage de test, les migrations Veridian ne sont pas jouées
 	veridianLeaderGate         leader.Gate // porte « cet exemplaire mène » (veridianFollowLeader), lue par les travaux de fond
 	veridianPlanRepo           domain.VeridianPlanRepository
 	veridianIdempotencyRepo    domain.VeridianIdempotencyRepository
@@ -920,10 +921,19 @@ func (a *App) veridianInitHandlers() error {
 
 	// Lot 3 « page Profils d envoi » (08/10/2026) : POST /api/veridian/emailProfiles.create,
 	// profil SMTP (+ IMAP lie) cree en une seule ecriture, reserve au proprietaire.
-	httpHandler.NewVeridianEmailProfileCreateHandler(
-		service.NewVeridianEmailProfileCreateService(a.workspaceRepo, a.authService, a.config.Security.SecretKey, a.logger),
-		getJWTSecret, a.logger,
-	).RegisterRoutes(a.mux)
+	// 19/12/2026 (VER-289, fiche 112) : profil « Gmail (Hub) », le Gmail relié au Hub par « Connecter Gmail ».
+	// Sans HUB_MAIL_CLIENT_ID/SECRET (compte de service mail:envoi), le type gmail_hub reste refusé.
+	service.SetVeridianReplyDomain(os.Getenv("VERIDIAN_REPLY_DOMAIN")) // VER-296 : réponses sur notre domaine, reçues par le MX
+	var hubMail domain.VeridianHubMail
+	if hm := hubmail.New(veridianHubBaseURL(a.config.HubBaseURL), os.Getenv("HUB_MAIL_CLIENT_ID"), os.Getenv("HUB_MAIL_CLIENT_SECRET")); hm != nil {
+		hubMail = hm
+		service.SetVeridianHubMail(hm)
+	}
+	profileCreate := service.NewVeridianEmailProfileCreateService(a.workspaceRepo, a.authService, a.config.Security.SecretKey, a.logger)
+	if hubMail != nil {
+		profileCreate = service.NewVeridianEmailProfileCreateService(a.workspaceRepo, a.authService, a.config.Security.SecretKey, a.logger, hubMail)
+	}
+	httpHandler.NewVeridianEmailProfileCreateHandler(profileCreate, getJWTSecret, a.logger).RegisterRoutes(a.mux)
 
 	// Fiche 79 (04/11/2026) : POST /api/veridian/emailProfiles.verify, la verification du transport d'un
 	// profil par l'utilisateur du workspace (JWT, cle API en ecriture sur le workspace).
@@ -1364,4 +1374,12 @@ func (a *App) veridianInitRelayCert() {
 	a.veridianRelayCertManager = mgr
 	mgr.Start(a.GetShutdownContext())
 	a.logger.WithField("domain", a.config.SMTPBridge.Domain).Info("relaycert : gestionnaire du certificat du relais démarré")
+}
+
+// veridianHubBaseURL : l'URL du Hub configurée (HUB_BASE_URL, staging), sinon celle de la prod.
+func veridianHubBaseURL(configured string) string {
+	if strings.TrimSpace(configured) != "" {
+		return configured
+	}
+	return service.DefaultHubBaseURL
 }

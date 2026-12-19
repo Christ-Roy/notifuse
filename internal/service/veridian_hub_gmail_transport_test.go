@@ -1,0 +1,114 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+)
+
+type fauxHubMail struct {
+	envois [][]string
+	err    error
+}
+
+func (f *fauxHubMail) Comptes(context.Context, string) (*domain.VeridianHubGmailAccounts, error) {
+	return &domain.VeridianHubGmailAccounts{}, nil
+}
+func (f *fauxHubMail) Deconnecter(context.Context, string, string) error { return nil }
+func (f *fauxHubMail) Send(_ context.Context, u, a string, mime []byte, k string) error {
+	f.envois = append(f.envois, []string{u, a, string(mime), k})
+	return f.err
+}
+
+func hubProvider() *domain.EmailProvider {
+	return &domain.EmailProvider{Kind: domain.EmailProviderKindSMTP,
+		SMTP: &domain.SMTPSettings{Host: domain.VeridianHubGmailHost, Port: 443, Username: "r@gmail.com",
+			VeridianHubUserID: "u1", VeridianHubMailAccountID: "acc1"}}
+}
+
+func TestVeridianSendViaHub_ProfilOrdinaireLaisseLeSMTP(t *testing.T) {
+	f := &fauxHubMail{}
+	SetVeridianHubMail(f)
+	defer SetVeridianHubMail(nil)
+	p := &domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: "smtp.exemple.fr", Port: 587}}
+	handled, err := veridianSendViaHub(context.Background(), domain.SendEmailProviderRequest{Provider: p, MessageID: "m"}, []byte("x"))
+	assert.False(t, handled)
+	assert.NoError(t, err)
+	assert.Empty(t, f.envois)
+}
+
+func TestVeridianSendViaHub_RemetLeMIMEAuHub(t *testing.T) {
+	f := &fauxHubMail{}
+	SetVeridianHubMail(f)
+	defer SetVeridianHubMail(nil)
+	handled, err := veridianSendViaHub(context.Background(), domain.SendEmailProviderRequest{Provider: hubProvider(), MessageID: "msg-1"}, []byte("MIME"))
+	require.True(t, handled)
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"u1", "acc1", "MIME", "msg-1"}}, f.envois)
+}
+
+func TestVeridianSendViaHub_ErreursRemonteesSansRepliSMTP(t *testing.T) {
+	f := &fauxHubMail{err: domain.ErrHubGmailNeedsReauth}
+	SetVeridianHubMail(f)
+	handled, err := veridianSendViaHub(context.Background(), domain.SendEmailProviderRequest{Provider: hubProvider(), MessageID: "m"}, []byte("x"))
+	assert.True(t, handled, "un profil Hub ne retombe jamais sur un SMTP")
+	assert.True(t, errors.Is(err, domain.ErrHubGmailNeedsReauth))
+
+	SetVeridianHubMail(nil)
+	handled, err = veridianSendViaHub(context.Background(), domain.SendEmailProviderRequest{Provider: hubProvider(), MessageID: "m"}, []byte("x"))
+	assert.True(t, handled)
+	assert.True(t, errors.Is(err, domain.ErrHubMailUnavailable), "client non branché : erreur franche")
+}
+
+func TestBuildProfile_GmailHubSansMotDePasseEtPlafondGmail(t *testing.T) {
+	req := domain.VeridianCreateEmailProfileRequest{WorkspaceID: "ws", Type: domain.VeridianCreateProfileTypeGmailHub,
+		SenderEmail: "r@gmail.com", GmailAccountType: "personal", HubUserID: "u1", HubMailAccountID: "acc1"}
+	require.NoError(t, req.Validate())
+	p, imap, err := veridianBuildProfileFromRequest(req)
+	require.NoError(t, err)
+	assert.Nil(t, imap)
+	assert.True(t, p.VeridianIsHubGmailProfile())
+	assert.True(t, p.VeridianIsGmailProfile(), "les plafonds Gmail s'appliquent")
+	assert.Equal(t, domain.VeridianGmailDefaultDailyCap, p.VeridianProfileDailyCap)
+	assert.Equal(t, "", p.SMTP.Password)
+	p.VeridianProfileDailyCap = 451
+	assert.Error(t, p.Validate("passphrase-de-test-32-caracteres!"), "plafond gratuit borné à 450")
+	p.VeridianProfileDailyCap = 450
+	assert.NoError(t, p.Validate("passphrase-de-test-32-caracteres!"))
+
+	req.HubMailAccountID = ""
+	_, _, err = veridianBuildProfileFromRequest(req)
+	assert.Error(t, err, "jamais de profil Hub sans compte résolu")
+}
+
+func TestVeridianDefaultReplyTo_ReponsesSurNotreDomaine(t *testing.T) {
+	SetVeridianReplyDomain("reponses.veridian.site")
+	defer SetVeridianReplyDomain("")
+	req := domain.SendEmailProviderRequest{Provider: hubProvider(), IntegrationID: "4F1C-2a"}
+	assert.Equal(t, "4f1c2a@reponses.veridian.site", veridianDefaultReplyTo(req))
+	req.EmailOptions.ReplyTo = "moi@client.fr"
+	assert.Equal(t, "moi@client.fr", veridianDefaultReplyTo(req), "un Reply-To choisi est respecté")
+	ordinaire := domain.SendEmailProviderRequest{IntegrationID: "x",
+		Provider: &domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: "smtp.exemple.fr"}}}
+	assert.Equal(t, "", veridianDefaultReplyTo(ordinaire), "un profil SMTP garde ses réponses")
+	SetVeridianReplyDomain("")
+	assert.Equal(t, "", veridianDefaultReplyTo(domain.SendEmailProviderRequest{Provider: hubProvider(), IntegrationID: "a"}))
+}
+
+func TestVeridianJoinMarketingPool_RepartitionEntreBoites(t *testing.T) {
+	ws := &domain.Workspace{}
+	ws.Settings.MarketingEmailProviderID = "smtp-1"
+	veridianJoinMarketingPool(ws, "gmail-a")
+	veridianJoinMarketingPool(ws, "gmail-b")
+	veridianJoinMarketingPool(ws, "gmail-a")
+	assert.Equal(t, []string{"smtp-1", "gmail-a", "gmail-b"}, ws.Settings.VeridianMarketingEmailProviderIDs,
+		"le pool implicite est repris, chaque boîte une fois")
+	vide := &domain.Workspace{}
+	veridianJoinMarketingPool(vide, "gmail-a")
+	assert.Equal(t, []string{"gmail-a"}, vide.Settings.VeridianMarketingEmailProviderIDs)
+}

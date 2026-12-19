@@ -31,7 +31,11 @@ vi.mock('../services/api/veridian_email_profiles', async () => {
   return {
     ...actual,
     emailProfilesOverviewService: { get: vi.fn() },
-    emailProfilesCreateService: { create: vi.fn() }
+    emailProfilesCreateService: {
+      create: vi.fn(),
+      gmailAccounts: vi.fn().mockResolvedValue({ comptes: [], limite: 5 }),
+      disconnectGmail: vi.fn().mockResolvedValue({ disconnected: true })
+    }
   }
 })
 vi.mock('../services/api/workspace', async () => {
@@ -61,7 +65,7 @@ vi.mock('../components/sending_profiles/veridian_profile_ops', async () => {
   }
 })
 
-import { emailProfilesOverviewService } from '../services/api/veridian_email_profiles'
+import { emailProfilesCreateService, emailProfilesOverviewService } from '../services/api/veridian_email_profiles'
 import { workspaceService } from '../services/api/workspace'
 import { deleteProfile, setPaused, setRotation, testProfile } from '../components/sending_profiles/veridian_profile_ops'
 import { SendingProfilesPage } from './SendingProfilesPage'
@@ -192,6 +196,28 @@ describe('page Profils d\'envoi', () => {
     const confirm = await screen.findAllByRole('button', { name: 'Delete' })
     await user.click(confirm[confirm.length - 1])
     await waitFor(() => expect(deleteProfile).toHaveBeenCalledWith('ws-1', 'relais'))
+  })
+
+  it('Déconnecter un Gmail relié révoque au Hub, puis supprime le profil (fiche 112)', async () => {
+    vi.mocked(emailProfilesOverviewService.get).mockResolvedValue({
+      ...overview,
+      profiles: [...overview.profiles, profile('gm', { name: 'Gmail r@gmail.com', type: 'gmail_hub' })]
+    })
+    renderPage()
+    const card = await screen.findByTestId('profile-card-gm')
+    await user.click(within(card).getByRole('button', { name: 'Disconnect' }))
+    const confirm = await screen.findAllByRole('button', { name: 'Disconnect' })
+    await user.click(confirm[confirm.length - 1])
+    await waitFor(() => expect(deleteProfile).toHaveBeenCalledWith('ws-1', 'gm'))
+    expect(emailProfilesCreateService.disconnectGmail).toHaveBeenCalledWith('ws-1', 'gm')
+    expect(vi.mocked(emailProfilesCreateService.disconnectGmail).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(deleteProfile).mock.invocationCallOrder[0]
+    )
+  })
+
+  it('le compteur montre les Gmail reliés face à la limite du plan', async () => {
+    renderPage()
+    expect(await screen.findByText('0 / 5 Gmail connected')).toBeTruthy()
   })
 
   it('le bouton Ajouter un profil ouvre l\'assistant', async () => {

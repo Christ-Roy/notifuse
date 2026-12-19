@@ -2523,3 +2523,35 @@ func TestSMTPService_VeridianProviderIsCold(t *testing.T) {
 	require.False(t, domain.VeridianProviderIsCold(&domain.EmailProvider{}))
 	require.True(t, domain.VeridianProviderIsCold(&domain.EmailProvider{VeridianWarmupSchedule: []int{300}}))
 }
+
+// Fiche 112 (VER-289, VER-296) : un profil « Gmail (Hub) » ne parle à aucun SMTP. Son MIME, construit comme tout envoi,
+// part au Hub avec la boîte reliée et l'id du message pour idempotence ; le Reply-To vise notre domaine de réponse.
+func TestSMTPService_SendEmail_VeridianHubGmailRemetLeMIMEAuHub(t *testing.T) {
+	hub := &fauxHubMail{}
+	SetVeridianHubMail(hub)
+	SetVeridianReplyDomain("reponses.veridian.site")
+	t.Cleanup(func() { SetVeridianHubMail(nil); SetVeridianReplyDomain("") })
+
+	service := NewSMTPService(&noopLogger{})
+	service.gmailHTTPClient = veridianGmailDoerFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("un profil Hub n'appelle jamais l'API Gmail directement")
+		return nil, nil
+	})
+	request := domain.SendEmailProviderRequest{
+		WorkspaceID: "workspace-123", IntegrationID: "9f1c2a3b-0000-4000-8000-000000000001", MessageID: "message-123",
+		FromAddress: "r@gmail.com", FromName: "Robert", To: "prospect@example.com", Subject: "Bonjour", Content: "<p>Bonjour</p>",
+		Provider: hubProvider(),
+	}
+	require.NoError(t, service.SendEmail(context.Background(), request))
+	require.Len(t, hub.envois, 1)
+	got := hub.envois[0]
+	assert.Equal(t, []string{"u1", "acc1"}, got[:2])
+	assert.Equal(t, "message-123", got[3])
+	assert.Contains(t, got[2], "Subject: Bonjour")
+	assert.Contains(t, got[2], "prospect@example.com")
+	assert.Contains(t, got[2], "Reply-To: <9f1c2a3b000040008000000000000001@reponses.veridian.site>")
+
+	hub.err = domain.ErrHubGmailQuota
+	err := service.SendEmail(context.Background(), request)
+	assert.ErrorIs(t, err, domain.ErrHubGmailQuota, "le plafond du Hub remonte tel quel, sans repli SMTP")
+}

@@ -345,6 +345,8 @@ VERIDIAN_ACTIVITE_ENABLED=true
 VERIDIAN_ACTIVITE_WORKSPACES=robertbrunon
 VERIDIAN_ACTIVITE_METRICS_PORT=9464
 VERIDIAN_MX_HOST=mx.veridian.site
+# VER-296 (fiche 112) : réponses des profils Gmail (Hub), <id du profil>@ ce domaine, MX -> mx.veridian.site
+VERIDIAN_REPLY_DOMAIN=reponses.veridian.site
 SMTP_BRIDGE_TLS=starttls
 VERIDIAN_RELAY_CERT_MANAGED=true
 SERVER_HOST=0.0.0.0
@@ -386,6 +388,8 @@ NOTIFUSE_WEBHOOK_TRUSTED_HOSTS=bridge.staging.veridian.site
 # Classifieur d'intérêt (fiche 104) : clés posées dans nomad/jobs/notifuse ; clé absente = ligne absente = fonction éteinte.
 {{ with nomadVar "nomad/jobs/notifuse" }}{{ if .CLASSIFIEUR_URL }}CLASSIFIEUR_URL={{ .CLASSIFIEUR_URL }}{{ end }}{{ end }}
 {{ with nomadVar "nomad/jobs/notifuse" }}{{ if .CLASSIFIEUR_TOKEN }}CLASSIFIEUR_TOKEN={{ .CLASSIFIEUR_TOKEN }}{{ end }}{{ end }}
+{{ with nomadVar "nomad/jobs/notifuse" }}{{ if .HUB_MAIL_CLIENT_ID }}HUB_MAIL_CLIENT_ID={{ .HUB_MAIL_CLIENT_ID }}{{ end }}{{ end }}
+{{ with nomadVar "nomad/jobs/notifuse" }}{{ if .HUB_MAIL_CLIENT_SECRET }}HUB_MAIL_CLIENT_SECRET={{ .HUB_MAIL_CLIENT_SECRET }}{{ end }}{{ end }}
 # Connexion par le Hub, OIDC (VER-275, fiche 109) : client inscrit au Hub, identifiant et secret dans nomad/jobs/notifuse/stack/notifuse
 # (posés par la session Hub). Chemin absent = module inactif (aucune route OIDC, rien d'autre ne change).
 VERIDIAN_OIDC_ISSUER=https://app.veridian.site/oidc

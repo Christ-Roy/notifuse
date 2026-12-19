@@ -30,12 +30,24 @@ type Profiles struct {
 	Domains []string
 	Owners  map[string]string // domaine -> espace propriétaire déclaré
 	Now     func() time.Time
+	// ReplyDomain : le domaine de réponse partagé (VERIDIAN_REPLY_DOMAIN, VER-296, fiche 112). <id du profil sans tirets>@
+	// ce domaine va dans la boîte de ce profil, quel que soit son espace ; aucune autre adresse n'y est reçue.
+	ReplyDomain string
 
 	mu       sync.Mutex
 	loaded   time.Time
 	byAddr   map[string][]*Target
 	catchAll map[string]*Target // domaine -> boîte qui reçoit les adresses sans profil (postmaster@ et abuse@ compris)
+	byReply  map[string]*Target // partie locale de l'adresse de réponse -> boîte du profil
 }
+
+// WithReplyDomain ouvre le domaine de réponse partagé (vide : rien ne change).
+func (p *Profiles) WithReplyDomain(d string) *Profiles {
+	p.ReplyDomain = strings.ToLower(strings.TrimSpace(d))
+	return p
+}
+
+func (p *Profiles) isReply(a string) bool { return p.ReplyDomain != "" && domainOf(a) == p.ReplyDomain }
 
 // NewProfiles construit l'annuaire pour les domaines ouverts : « domaine » ou « domaine=espace propriétaire ».
 func NewProfiles(ws WorkspaceLister, domains []string) *Profiles {
@@ -60,6 +72,9 @@ func domainOf(a string) string {
 }
 
 func (p *Profiles) open(a string) bool {
+	if p.isReply(a) {
+		return true
+	}
 	d := domainOf(a)
 	for _, x := range p.Domains {
 		if x == d {
@@ -78,12 +93,22 @@ func (p *Profiles) load(ctx context.Context) error {
 		return err
 	}
 	by := map[string][]*Target{}
+	byReply := map[string]*Target{}
 	first := map[string]map[string]*Target{} // domaine -> espace -> sa boîte de plus petite adresse sur ce domaine
 	for _, w := range l {
 		if w == nil {
 			continue
 		}
 		owners := mailbox.OwnersOf(w)
+		for i := range w.Integrations {
+			in := &w.Integrations[i]
+			if in.Type != domain.IntegrationTypeEmail || len(in.EmailProvider.Senders) == 0 {
+				continue
+			}
+			if a := strings.ToLower(strings.TrimSpace(in.EmailProvider.Senders[0].Email)); a != "" {
+				byReply[domain.VeridianReplyLocalPart(in.ID)] = &Target{WorkspaceID: w.ID, ProfileID: in.ID, Address: a, Owners: owners}
+			}
+		}
 		for a, profiles := range owners {
 			if !p.open(a) {
 				continue
@@ -113,7 +138,7 @@ func (p *Profiles) load(ctx context.Context) error {
 			}
 		}
 	}
-	p.byAddr, p.catchAll, p.loaded = by, catchAll, p.Now()
+	p.byAddr, p.catchAll, p.byReply, p.loaded = by, catchAll, byReply, p.Now()
 	return nil
 }
 
@@ -127,6 +152,13 @@ func (p *Profiles) Lookup(ctx context.Context, address string) (*Target, error) 
 	defer p.mu.Unlock()
 	if err := p.load(ctx); err != nil {
 		return nil, err
+	}
+	if p.isReply(a) {
+		local, _, _ := strings.Cut(a, "@")
+		if t := p.byReply[local]; t != nil {
+			return t, nil
+		}
+		return nil, ErrUnknown
 	}
 	switch l := p.byAddr[a]; {
 	case len(l) == 1:

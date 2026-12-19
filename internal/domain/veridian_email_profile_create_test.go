@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -71,4 +72,14 @@ func TestVeridianCreateEmailProfileConstantsAreStable(t *testing.T) {
 	assert.Equal(t, 993, VeridianGmailIMAPPort)
 	assert.Equal(t, 1, VeridianCreateProfileGmailRatePerMinute)
 	assert.Equal(t, 60, VeridianCreateProfileDefaultRatePerMinute)
+}
+
+// Fiche 112 : gmail_hub ne demande ni adresse ni secret ; la personne et la boîte ne se lisent JAMAIS du JSON client.
+func TestVeridianCreateEmailProfileRequest_GmailHub(t *testing.T) {
+	r := VeridianCreateEmailProfileRequest{WorkspaceID: "ws1", Type: VeridianCreateProfileTypeGmailHub}
+	require.NoError(t, r.Validate())
+	require.NoError(t, json.Unmarshal([]byte(`{"workspace_id":"ws1","type":"gmail_hub","HubUserID":"pirate","HubMailAccountID":"acc-pirate","hub_user_id":"pirate"}`), &r))
+	assert.Empty(t, r.HubUserID, "posé par le serveur seulement")
+	assert.Empty(t, r.HubMailAccountID)
+	assert.Error(t, (&VeridianCreateEmailProfileRequest{Type: VeridianCreateProfileTypeGmailHub}).Validate(), "workspace_id reste obligatoire")
 }

@@ -28,9 +28,11 @@ import (
 // Settings : réglages, par variables d'environnement.
 type Settings struct {
 	Domains []string // VERIDIAN_MX_DOMAINS : domaines reçus, vide = éteint
-	Port    int
-	Host    string // nom annoncé, celui du MX
-	PROXYv2 bool
+	// ReplyDomain : VERIDIAN_REPLY_DOMAIN, le domaine de réponse partagé des profils Gmail (Hub) (VER-296, fiche 112)
+	ReplyDomain string
+	Port        int
+	Host        string // nom annoncé, celui du MX
+	PROXYv2     bool
 	// MaxPerIP : connexions simultanées par adresse cliente (IPv6 au /64), 0 = pas de borne. Trusted : sources admises à envoyer
 	// l'en-tête PROXY v2 (vide = toutes, avertissement au démarrage).
 	MaxPerIP int
@@ -39,7 +41,8 @@ type Settings struct {
 
 // ReadSettings lit les réglages.
 func ReadSettings(get func(string) string) (Settings, error) {
-	s := Settings{Port: 2525, Host: get("VERIDIAN_MX_HOST"), PROXYv2: get("VERIDIAN_MX_PROXY_PROTOCOL") == "true", MaxPerIP: imapgate.DefaultMaxConnsPerIP}
+	s := Settings{Port: 2525, Host: get("VERIDIAN_MX_HOST"), PROXYv2: get("VERIDIAN_MX_PROXY_PROTOCOL") == "true", MaxPerIP: imapgate.DefaultMaxConnsPerIP,
+		ReplyDomain: strings.TrimSpace(get("VERIDIAN_REPLY_DOMAIN"))}
 	for _, d := range strings.Split(get("VERIDIAN_MX_DOMAINS"), ",") {
 		if d = strings.TrimSpace(d); d != "" {
 			s.Domains = append(s.Domains, d)
@@ -145,7 +148,7 @@ func wire(h platform.Host) error {
 		tc = nil
 	}
 	gh.RateLimiter().SetPolicy(mxgate.LimitIP, mxgate.PerIP, mxgate.LimitWindow)
-	server, err = mxgate.New(mxgate.Config{Hostname: set.Host, TLSConfig: tc, Directory: mxgate.NewProfiles(h.WorkspaceRepository(), set.Domains),
+	server, err = mxgate.New(mxgate.Config{Hostname: set.Host, TLSConfig: tc, Directory: mxgate.NewProfiles(h.WorkspaceRepository(), set.Domains).WithReplyDomain(set.ReplyDomain),
 		Ingest: mailbox.NewIngestor(mailboxmodule.NewStore(h.WorkspaceRepository()), h.Logger(), nil), Dispatch: h.IMAPPoller(),
 		Blocklist: &zen{check: relayguard.NewZEN(), cache: map[string]verdict{}}, Limiter: gh.RateLimiter(), Auth: mxauth.New(nil), Logger: h.Logger()})
 	return err

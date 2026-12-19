@@ -1,0 +1,73 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"sync"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+)
+
+// Veridian fork — profil « Gmail (Hub) » (19/12/2026, VER-289, fiche 112). Un profil dont l'hôte SMTP est
+// domain.VeridianHubGmailHost ne parle à aucun serveur SMTP : son MIME, construit et signé comme tout envoi,
+// est remis au Hub (POST /api/mail/gmail/envoyer), qui l'envoie par l'API Gmail avec le jeton qu'il garde.
+
+var (
+	veridianHubMailMu sync.RWMutex
+	veridianHubMail   domain.VeridianHubMail
+)
+
+// SetVeridianHubMail branche le client du Hub (internal/veridian/hubmail), une fois, au câblage.
+func SetVeridianHubMail(h domain.VeridianHubMail) {
+	veridianHubMailMu.Lock()
+	defer veridianHubMailMu.Unlock()
+	veridianHubMail = h
+}
+
+// veridianSendViaHub : handled=false pour tout profil qui n'est pas « Gmail (Hub) » (le SMTP suit son cours).
+func veridianSendViaHub(ctx context.Context, request domain.SendEmailProviderRequest, mime []byte) (handled bool, err error) {
+	p := request.Provider
+	if !p.VeridianIsHubGmailProfile() {
+		return false, nil
+	}
+	veridianHubMailMu.RLock()
+	h := veridianHubMail
+	veridianHubMailMu.RUnlock()
+	if h == nil {
+		return true, fmt.Errorf("failed to send email: %w (client du Hub non branché)", domain.ErrHubMailUnavailable)
+	}
+	if p.VeridianHubUser() == "" || p.VeridianHubAccount() == "" {
+		return true, fmt.Errorf("failed to send email: profil Gmail (Hub) sans compte relié")
+	}
+	if err := h.Send(ctx, p.VeridianHubUser(), p.VeridianHubAccount(), mime, request.MessageID); err != nil {
+		return true, fmt.Errorf("failed to send email: %w", err)
+	}
+	return true, nil
+}
+
+// Adresse de réponse sur notre domaine (VER-296, fiche 112). Les réponses à un profil « Gmail (Hub) » arriveraient dans
+// Gmail, que Notifuse ne lit pas (pas de CASA) : elles vont donc à <profil>@VERIDIAN_REPLY_DOMAIN, que le MX de Notifuse
+// reçoit, range dans la boîte du profil et fait classer. Un Reply-To choisi par l'utilisateur est respecté.
+var (
+	veridianReplyDomainMu sync.RWMutex
+	veridianReplyDomain   string
+)
+
+// SetVeridianReplyDomain pose le domaine de réponse (VERIDIAN_REPLY_DOMAIN), au câblage.
+func SetVeridianReplyDomain(d string) {
+	veridianReplyDomainMu.Lock()
+	defer veridianReplyDomainMu.Unlock()
+	veridianReplyDomain = d
+}
+
+// veridianDefaultReplyTo rend le Reply-To à poser : celui de la demande s'il existe, sinon, pour un profil Gmail (Hub),
+// l'adresse de réponse du profil.
+func veridianDefaultReplyTo(request domain.SendEmailProviderRequest) string {
+	if request.EmailOptions.ReplyTo != "" || !request.Provider.VeridianIsHubGmailProfile() {
+		return request.EmailOptions.ReplyTo
+	}
+	veridianReplyDomainMu.RLock()
+	d := veridianReplyDomain
+	veridianReplyDomainMu.RUnlock()
+	return domain.VeridianReplyAddress(request.IntegrationID, d)
+}

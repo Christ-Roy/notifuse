@@ -197,3 +197,166 @@ func TestVeridianCreateEmailProfileService_ByAPIKey(t *testing.T) {
 		require.ErrorAs(t, err, &denied)
 	})
 }
+
+// ---- Gmail (Hub) : un profil par boîte reliée, rejouable, pool commercial (VER-289, VER-297, fiche 112) ----
+
+type fauxHubComptes struct {
+	comptes []domain.VeridianHubGmailAccount
+	err     error
+	deco    [][2]string
+}
+
+func (f *fauxHubComptes) Comptes(_ context.Context, hubUserID string) (*domain.VeridianHubGmailAccounts, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	cinq := 5
+	return &domain.VeridianHubGmailAccounts{Comptes: f.comptes, Limite: &cinq}, nil
+}
+func (f *fauxHubComptes) Deconnecter(_ context.Context, u, a string) error {
+	f.deco = append(f.deco, [2]string{u, a})
+	return nil
+}
+func (f *fauxHubComptes) Send(context.Context, string, string, []byte, string) error { return nil }
+
+func newHubCreateService(t *testing.T, hub domain.VeridianHubMail) (*veridianEmailProfileCreateService, *mocks.MockWorkspaceRepository, *mocks.MockAuthService) {
+	ctrl := gomock.NewController(t)
+	t.Cleanup(ctrl.Finish)
+	repo := mocks.NewMockWorkspaceRepository(ctrl)
+	auth := mocks.NewMockAuthService(ctrl)
+	log := pkgmocks.NewMockLogger(ctrl)
+	log.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(log).AnyTimes()
+	log.EXPECT().Error(gomock.Any()).AnyTimes()
+	svc := NewVeridianEmailProfileCreateService(repo, auth, createTestSecretKey, log, hub).(*veridianEmailProfileCreateService)
+	return svc, repo, auth
+}
+
+func expectHubOwner(auth *mocks.MockAuthService, repo *mocks.MockWorkspaceRepository, hubUserID string) {
+	u := &domain.User{ID: "u1"}
+	if hubUserID != "" {
+		u.HubUserID = &hubUserID
+	}
+	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws1").Return(context.Background(), u, &domain.UserWorkspace{}, nil)
+	repo.EXPECT().GetUserWorkspace(gomock.Any(), "u1", "ws1").Return(&domain.UserWorkspace{UserID: "u1", WorkspaceID: "ws1", Role: "owner"}, nil)
+}
+
+func TestVeridianCreateHubGmailProfiles(t *testing.T) {
+	deux := []domain.VeridianHubGmailAccount{
+		{Email: "r@gmail.com", Type: "gratuit", AccountID: "acc1"},
+		{Email: "v@veridian.site", Type: "workspace", AccountID: "acc2"},
+		{Email: "x@gmail.com", Type: "gratuit", AccountID: "acc3", NeedsReauth: true},
+	}
+	req := domain.VeridianCreateEmailProfileRequest{WorkspaceID: "ws1", Type: domain.VeridianCreateProfileTypeGmailHub,
+		SenderEmail: "pirate@ailleurs.fr"}
+
+	t.Run("un profil par boîte reliée valide, comptes lus au Hub, pool commercial, une seule écriture", func(t *testing.T) {
+		svc, repo, auth := newHubCreateService(t, &fauxHubComptes{comptes: deux})
+		expectHubOwner(auth, repo, "hub-1")
+		ws := &domain.Workspace{ID: "ws1"}
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(ws, nil)
+		var saved *domain.Workspace
+		repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, w *domain.Workspace) error { saved = w; return nil })
+		res, err := svc.CreateEmailProfile(context.Background(), req)
+		require.NoError(t, err)
+		require.Len(t, res.IntegrationIDs, 2, "la boîte à reconnecter n'est pas créée")
+		assert.Equal(t, res.IntegrationIDs[0], res.IntegrationID)
+		require.Len(t, saved.Integrations, 2)
+		a, b := saved.Integrations[0].EmailProvider, saved.Integrations[1].EmailProvider
+		assert.Equal(t, "r@gmail.com", a.Senders[0].Email, "l'adresse vient du Hub, jamais de la requête")
+		assert.True(t, a.VeridianIsHubGmailProfile())
+		assert.Equal(t, "hub-1", a.VeridianHubUser())
+		assert.Equal(t, "acc1", a.VeridianHubAccount())
+		assert.Equal(t, "personal", a.VeridianGmailAccountType)
+		assert.Equal(t, "workspace", b.VeridianGmailAccountType)
+		assert.Equal(t, domain.VeridianGmailDefaultDailyCap, a.VeridianProfileDailyCap)
+		assert.Empty(t, a.SMTP.Password, "aucun secret dans un profil Hub")
+		assert.Equal(t, res.IntegrationIDs, saved.Settings.VeridianMarketingEmailProviderIDs, "une campagne se répartit entre les boîtes")
+	})
+
+	t.Run("rejeu : les boîtes déjà profilées ne sont pas dupliquées et rien n'est écrit", func(t *testing.T) {
+		svc, repo, auth := newHubCreateService(t, &fauxHubComptes{comptes: deux[:1]})
+		expectHubOwner(auth, repo, "hub-1")
+		existant := domain.Integration{ID: "p-exist", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{
+			Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: domain.VeridianHubGmailHost, VeridianHubUserID: "hub-1", VeridianHubMailAccountID: "acc1"}}}
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1", Integrations: []domain.Integration{existant}}, nil)
+		res, err := svc.CreateEmailProfile(context.Background(), req)
+		require.NoError(t, err)
+		assert.Equal(t, "p-exist", res.IntegrationID)
+		assert.Empty(t, res.IntegrationIDs)
+	})
+
+	t.Run("refus clairs : aucune boîte, personne sans Hub, Hub injoignable, serveur sans Hub", func(t *testing.T) {
+		svc, repo, auth := newHubCreateService(t, &fauxHubComptes{})
+		expectHubOwner(auth, repo, "hub-1")
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1"}, nil)
+		_, err := svc.CreateEmailProfile(context.Background(), req)
+		var v domain.ValidationError
+		require.ErrorAs(t, err, &v)
+		assert.Contains(t, v.Message, "Connecter Gmail")
+
+		svc, repo, auth = newHubCreateService(t, &fauxHubComptes{comptes: deux})
+		expectHubOwner(auth, repo, "")
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1"}, nil)
+		_, err = svc.CreateEmailProfile(context.Background(), req)
+		require.ErrorAs(t, err, &v)
+		assert.Contains(t, v.Message, "Hub")
+
+		svc, repo, auth = newHubCreateService(t, &fauxHubComptes{err: domain.ErrHubMailUnavailable})
+		expectHubOwner(auth, repo, "hub-1")
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1"}, nil)
+		_, err = svc.CreateEmailProfile(context.Background(), req)
+		require.ErrorAs(t, err, &v)
+
+		plain, repo2, auth2 := newCreateServiceForTest(t)
+		expectHubOwner(auth2, repo2, "hub-1")
+		repo2.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1"}, nil)
+		_, err = plain.CreateEmailProfile(context.Background(), req)
+		require.ErrorAs(t, err, &v)
+		assert.Contains(t, v.Message, "indisponible")
+	})
+}
+
+func TestVeridianGmailAccountsEtDeconnexion(t *testing.T) {
+	hubProfil := domain.Integration{ID: "p1", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{
+		Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: domain.VeridianHubGmailHost, VeridianHubUserID: "hub-1", VeridianHubMailAccountID: "acc1"}}}
+	ws := func() *domain.Workspace {
+		return &domain.Workspace{ID: "ws1", Integrations: []domain.Integration{hubProfil}}
+	}
+
+	t.Run("liste : boîtes, limite du plan, profil lié", func(t *testing.T) {
+		svc, repo, auth := newHubCreateService(t, &fauxHubComptes{comptes: []domain.VeridianHubGmailAccount{{Email: "r@gmail.com", AccountID: "acc1"}, {Email: "z@gmail.com", AccountID: "acc9"}}})
+		expectHubOwner(auth, repo, "hub-1")
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(ws(), nil)
+		res, err := svc.GmailAccounts(context.Background(), domain.VeridianGmailAccountsRequest{WorkspaceID: "ws1"})
+		require.NoError(t, err)
+		require.Len(t, res.Comptes, 2)
+		assert.Equal(t, "p1", res.Comptes[0].IntegrationID)
+		assert.Equal(t, "", res.Comptes[1].IntegrationID)
+		assert.Equal(t, 5, *res.Limite)
+	})
+
+	t.Run("déconnexion : révoque au Hub la boîte du profil, seulement pour la personne qui l'a reliée", func(t *testing.T) {
+		hub := &fauxHubComptes{}
+		svc, repo, auth := newHubCreateService(t, hub)
+		expectHubOwner(auth, repo, "hub-1")
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(ws(), nil)
+		require.NoError(t, svc.DisconnectGmail(context.Background(), domain.VeridianDisconnectGmailRequest{WorkspaceID: "ws1", IntegrationID: "p1"}))
+		assert.Equal(t, [][2]string{{"hub-1", "acc1"}}, hub.deco)
+
+		svc, repo, auth = newHubCreateService(t, hub)
+		expectHubOwner(auth, repo, "hub-autre")
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(ws(), nil)
+		err := svc.DisconnectGmail(context.Background(), domain.VeridianDisconnectGmailRequest{WorkspaceID: "ws1", IntegrationID: "p1"})
+		var v domain.ValidationError
+		require.ErrorAs(t, err, &v)
+		assert.Len(t, hub.deco, 1, "la boîte d'une autre personne n'est jamais révoquée")
+
+		svc, repo, auth = newHubCreateService(t, hub)
+		expectHubOwner(auth, repo, "hub-1")
+		repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1", Integrations: []domain.Integration{{ID: "smtp", Type: domain.IntegrationTypeEmail,
+			EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: "smtp.exemple.fr"}}}}}, nil)
+		err = svc.DisconnectGmail(context.Background(), domain.VeridianDisconnectGmailRequest{WorkspaceID: "ws1", IntegrationID: "smtp"})
+		require.ErrorAs(t, err, &v)
+		assert.Len(t, hub.deco, 1, "un profil SMTP ne se « déconnecte » pas")
+	})
+}

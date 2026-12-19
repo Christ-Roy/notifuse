@@ -356,8 +356,16 @@ msgstr "Codigo {language} copiado para a area de transferencia!"
 msgid "{minutes}m {remainingSeconds}s"
 msgstr "{minutes}m {remainingSeconds}s"
 
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "{n} / {limite} Gmail connected"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "{n} contacts"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "{n} Gmail connected"
 msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
@@ -2988,6 +2996,10 @@ msgstr ""
 msgid "Connect each output to the next node using the handles on the block."
 msgstr ""
 
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "Connect Gmail"
+msgstr ""
+
 #: src/components/settings/veridian_cold_outreach_settings.tsx
 msgid "Connect IMAP inbox"
 msgstr ""
@@ -4322,6 +4334,15 @@ msgstr "Desativado"
 
 #: src/components/send_queue/veridian_queue_labels.ts
 msgid "Discarded"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_profile_card.tsx
+#: src/components/sending_profiles/veridian_profile_card.tsx
+msgid "Disconnect"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_profile_card.tsx
+msgid "Disconnect this Gmail?"
 msgstr ""
 
 #: src/components/reconcile/veridian_reconcile_page.tsx
@@ -6444,6 +6465,14 @@ msgstr ""
 #~ msgid "Gmail app password"
 #~ msgstr ""
 
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "Gmail connected: the profile is ready to send"
+msgstr ""
+
+#: src/pages/SendingProfilesPage.tsx
+msgid "Gmail disconnected"
+msgstr ""
+
 #~ msgid "Gmail OAuth"
 #~ msgstr ""
 
@@ -6470,6 +6499,10 @@ msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
 msgid "Gmail, app password"
+msgstr ""
+
+#: src/components/sending_profiles/veridian_profile_labels.ts
+msgid "Gmail, connected"
 msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_labels.ts
@@ -6502,11 +6535,23 @@ msgstr ""
 msgid "Google (Gmail / Workspace)"
 msgstr ""
 
+#: src/components/sending_profiles/veridian_profile_card.tsx
+msgid "Google access is revoked, then the profile is deleted. Refused while messages are still queued."
+msgstr ""
+
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "Google access was not granted: nothing was connected."
+msgstr ""
+
 #~ msgid "Google app password"
 #~ msgstr ""
 
 #~ msgid "Google app password is required"
 #~ msgstr ""
+
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "Google refused the connection: try again in a moment."
+msgstr ""
 
 #: src/components/sending_profiles/veridian_profile_wizard.tsx
 msgid "Google Workspace"
@@ -13774,6 +13819,10 @@ msgstr ""
 msgid "The code editor needs a wider screen. Here you can read the source; to edit it, use a computer or a tablet."
 msgstr ""
 
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "The connection took too long or was opened twice: try again."
+msgstr ""
+
 #: src/components/send_queue/veridian_queue_entry_drawer.tsx
 msgid "The contact leaves this automation only. Other contacts are not touched."
 msgstr ""
@@ -13844,6 +13893,14 @@ msgstr "Os seguintes erros de validação foram encontrados na sua importação:
 
 #: src/components/settings/veridian_draft_settings.tsx
 msgid "The form is filled in. Nothing is saved until you save."
+msgstr ""
+
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+#~ msgid "The Gmail account must use the same address as your Veridian account."
+#~ msgstr ""
+
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "The Gmail profile could not be created"
 msgstr ""
 
 #~ msgid "The Google app password must contain 16 characters"
@@ -14271,6 +14328,10 @@ msgstr ""
 msgid "This feature makes an HTTP request for each recipient before sending their email. This can significantly slow down broadcast processing. If the feed request fails after retries, the broadcast will pause automatically."
 msgstr "Esta funcionalidade faz uma requisição HTTP para cada destinatário antes de enviar seu email. Isso pode desacelerar significativamente o processamento do broadcast. Se a requisição do feed falhar após as tentativas, o broadcast será pausado automaticamente."
 
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "This Gmail account is already connected by someone else."
+msgstr ""
+
 #: src/components/integrations/SupabaseIntegration.tsx
 msgid "This hook never blocks Supabase user creation for errors. However, if 'Reject Disposable Email Addresses' is enabled and a disposable email is detected, the user signup will be rejected by Supabase."
 msgstr "Este hook nunca bloqueia a criação de usuários do Supabase por erros. No entanto, se 'Rejeitar Endereços de Email Descartáveis' estiver habilitado e um email descartável for detectado, o cadastro do usuário será rejeitado pelo Supabase."
@@ -14562,6 +14623,11 @@ msgstr ""
 #: src/components/transactional/ApiCommandModal.tsx
 msgid "to prevent duplicate sends"
 msgstr "para evitar envios duplicados"
+
+#. placeholder {0}: aReconnecter.join(', ')
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "To reconnect: {0}"
+msgstr ""
 
 #: src/pages/BroadcastsPage.tsx
 msgid "To send a broadcast you need a sending profile: the mailbox your emails are sent from. It takes two minutes to create one."
@@ -16057,6 +16123,10 @@ msgstr ""
 #: src/components/mail/veridian_mail_compose.tsx
 msgid "Your message"
 msgstr "Sua mensagem"
+
+#: src/components/sending_profiles/veridian_connect_gmail.tsx
+msgid "Your plan's limit of connected Gmail accounts is reached."
+msgstr ""
 
 #: src/components/mail/veridian_mail_reply.tsx
 #: src/components/mail/veridian_mail_reply.tsx

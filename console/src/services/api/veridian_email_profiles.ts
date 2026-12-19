@@ -32,7 +32,7 @@ export const emailProfilesUsageService = {
 // Miroir de internal/domain/veridian_email_profile_overview.go et
 // veridian_effective_plan.go. Aucun secret ne transite par ces types.
 
-export type EmailProfileType = 'smtp' | 'gmail_app_password' | 'gmail_oauth' | string
+export type EmailProfileType = 'smtp' | 'gmail_app_password' | 'gmail_oauth' | 'gmail_hub' | string
 // unassigned : créé, ni dans la rotation ni transactionnel (traité comme commercial hors rotation).
 export type EmailProfileUsageKind = 'commercial' | 'transactional' | 'unassigned'
 
@@ -253,10 +253,11 @@ export interface EmailProfilesOverview {
 
 export interface CreateEmailProfileRequest {
   workspace_id: string
-  type: 'smtp_imap' | 'gmail_app_password'
-  name: string
-  sender_email: string
-  sender_name: string
+  // gmail_hub : le Gmail relié au Hub par « Connecter Gmail », lu par le serveur (fiche 112)
+  type: 'smtp_imap' | 'gmail_app_password' | 'gmail_hub'
+  name?: string
+  sender_email?: string
+  sender_name?: string
   smtp?: { host: string; port: number; use_tls: boolean; username: string; password: string }
   imap?: {
     host: string
@@ -288,7 +289,31 @@ export const emailProfilesOverviewService = {
 
 export const emailProfilesCreateService = {
   create: (request: CreateEmailProfileRequest) =>
-    api.post<CreateEmailProfileResponse>('/api/veridian/emailProfiles.create', request)
+    api.post<CreateEmailProfileResponse>('/api/veridian/emailProfiles.create', request),
+  // Fiche 112 : Gmail reliés au Hub (limite du plan, à reconnecter) et révocation du jeton Google d'un profil.
+  gmailAccounts: (workspaceId: string) =>
+    api.get<GmailAccounts>(
+      `/api/veridian/emailProfiles.gmailAccounts?${new URLSearchParams({ workspace_id: workspaceId }).toString()}`
+    ),
+  disconnectGmail: (workspaceId: string, integrationId: string) =>
+    api.post<{ disconnected: boolean }>('/api/veridian/emailProfiles.disconnectGmail', {
+      workspace_id: workspaceId,
+      integration_id: integrationId
+    })
+}
+
+export interface GmailAccount {
+  email: string
+  type: 'gratuit' | 'workspace' | string
+  account_id: string
+  needs_reauth: boolean
+  plafond_jour: number
+  integration_id?: string
+}
+
+export interface GmailAccounts {
+  comptes: GmailAccount[]
+  limite: number | null
 }
 
 // Lot 4 : usage et pause passent par une API dediee. Le serveur valide l exclusivite

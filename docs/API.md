@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 289 routes `/api/*`, 306 commandes (193 client, 113 admin), 11 exemptions motivées, 145 outils MCP.
+Chiffres : 291 routes `/api/*`, 308 commandes (195 client, 113 admin), 11 exemptions motivées, 147 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -266,7 +266,9 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | `policy:show` | règles d'envoi par classe de fournisseur destinataire (plafond, cadence, chauffe, seuil de ralentissement, réponses observées), avec leur origine ; --explain pour les phrases | `/api/veridian/policy.get` |
 | `policy:suggest-enrollment` | combien de contacts de la réserve inscrire, par classe, pour tenir N jours de couverture sans dépasser les plafonds, et combien aller chercher ; n'inscrit personne | `/api/veridian/policy.suggest-enrollment` |
 | `profiles:create` | crée un profil d'envoi (SMTP + IMAP de retour, ou Gmail avec mot de passe d'application), atomique (owner) | `/api/veridian/emailProfiles.create` |
+| `profiles:disconnect-gmail` | révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite | `/api/veridian/emailProfiles.disconnectGmail` |
 | `profiles:gaps` | effectif vs théorique par profil et par classe de messagerie : capacité utile, classes qui manquent, contacts à inscrire | `/api/veridian/emailProfiles.overview` |
+| `profiles:gmail-accounts` | Gmail reliés au Hub par « Connecter Gmail » : adresse, type, à reconnecter, plafond, limite du plan, profil lié (fiche 112) | `/api/veridian/emailProfiles.gmailAccounts` |
 | `profiles:link-imap` | lie un profil d'envoi à sa boîte IMAP de retour (owner) | `/api/workspaces.updateIntegration` |
 | `profiles:overview` | vérité des profils d'envoi : plafond du jour et porte limitante, reste, fusible, fenêtre, pause, IMAP lié | `/api/veridian/emailProfiles.overview` |
 | `profiles:pause` | met un profil commercial en pause : le worker bascule sur le reste du pool (refusé sur un transactionnel) | `/api/veridian/emailProfiles.pause` |
@@ -516,6 +518,8 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | POST | `/api/veridian/csp-report` | `internal/http/veridian_csp_report.go` | exemption : Rapports de violation CSP envoyés par les navigateurs (report-uri, report-to), sans authentification. Rien à commander : se lit dans le journal csp_violation (obs search). VER-265. | — |
 | GET POST | `/api/veridian/decisions.list` | `internal/http/veridian_queue_explain_handler.go` | `notifuse logs:decisions`, `notifuse queue:explain`, `notifuse-admin logs:alternance` | `sending_decisions` |
 | POST | `/api/veridian/emailProfiles.create` | `internal/http/veridian_email_profile_create_handler.go` | `notifuse profiles:create`, `notifuse-admin appliquer` | — |
+| POST | `/api/veridian/emailProfiles.disconnectGmail` | `internal/http/veridian_email_profile_create_handler.go` | `notifuse profiles:disconnect-gmail` | `email_profiles_disconnect_gmail` |
+| GET | `/api/veridian/emailProfiles.gmailAccounts` | `internal/http/veridian_email_profile_create_handler.go` | `notifuse profiles:gmail-accounts` | `email_profiles_gmail_accounts` |
 | GET POST | `/api/veridian/emailProfiles.overview` | `internal/http/veridian_email_profile_overview_handler.go` | `notifuse profiles:gaps`, `notifuse profiles:overview` | `sending_quota` |
 | POST | `/api/veridian/emailProfiles.pause` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:pause` | — |
 | POST | `/api/veridian/emailProfiles.resume` | `internal/http/veridian_email_profile_admin_handler.go` | `notifuse profiles:resume` | — |
@@ -632,7 +636,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 
 ## Ce que `veridian notifuse` n'ouvre pas encore
 
-184 routes sont ouvertes au client par `notifuse` (clé API) ; 144 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
+186 routes sont ouvertes au client par `notifuse` (clé API) ; 146 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
 
 `/api/automations.enroll`, `/api/automations.resetContact`, `/api/broadcasts.resume`, `/api/broadcasts.schedule`, `/api/broadcasts.selectWinner`, `/api/broadcasts.sendToIndividual`, `/api/veridian/emailProfiles.create`, `/api/veridian/emailProfiles.pause`, `/api/veridian/emailProfiles.resume`, `/api/veridian/emailProfiles.setUsage`, `/api/veridian/emailProfiles.verify`, `/api/veridian/mail.drafts.settings.set`, `/api/veridian/mail.messages.attachment`, `/api/veridian/mail.messages.raw`, `/api/veridian/mail.messages.reply`, `/api/veridian/mail.messages.send`, `/api/veridian/policy.priority.clear`, `/api/veridian/policy.priority.list`, `/api/veridian/policy.priority.set`, `/api/veridian/policy.reset`, `/api/veridian/policy.set`, `/api/veridian/queue.cancel`, `/api/veridian/queue.recompute`, `/api/veridian/stock.config`, `/api/veridian/stock.config.set`, `/api/webhookSubscriptions.create`, `/api/webhookSubscriptions.delete`, `/api/webhookSubscriptions.deliveries`, `/api/webhookSubscriptions.eventTypes`, `/api/webhookSubscriptions.get`, `/api/webhookSubscriptions.list`, `/api/webhookSubscriptions.regenerateSecret`, `/api/webhookSubscriptions.test`, `/api/webhookSubscriptions.toggle`, `/api/webhookSubscriptions.update`, `/api/workspaces.createIntegration`, `/api/workspaces.get`, `/api/workspaces.listAPIKeys`, `/api/workspaces.members`, `/api/workspaces.updateIntegration`
 
@@ -704,6 +708,8 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `custom_events_upsert` | oui | `POST /api/customEvents.upsert` | Crée ou met à jour un événement personnalisé d'un contact. |
 | `deliverability_score` | non | `POST /api/veridian/templates.deliverabilityScore` | Note la delivrabilite d'un texte : mots a risque, liens, mise en forme. |
 | `delivery_events` | non | `GET /api/inboundWebhookEvents.list` | Evenements de livraison recus des fournisseurs : livre, rebond, plainte. |
+| `email_profiles_disconnect_gmail` | oui | `POST /api/veridian/emailProfiles.disconnectGmail` | Révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite. |
+| `email_profiles_gmail_accounts` | non | `GET /api/veridian/emailProfiles.gmailAccounts` | Gmail reliés au Hub par « Connecter Gmail » : adresse, type, à reconnecter, plafond, limite du plan, profil lié (fiche 112) |
 | `email_profiles_usage` | non | `GET /api/veridian/emailProfiles.usage` | Usage de chaque profil d'envoi de l'espace (commercial, transactionnel, hors service). |
 | `engagement_by_provider` | non | `GET /api/veridian/messages.engagementByClass` | Ouvertures, clics, rebonds et plaintes par fournisseur destinataire. |
 | `folders_create` | oui | `POST /api/veridian/folders.create` | Crée un dossier. |

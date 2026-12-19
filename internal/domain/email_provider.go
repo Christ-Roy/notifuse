@@ -371,7 +371,7 @@ func (e *EmailProvider) VeridianIsGmailProfile() bool {
 		return false
 	}
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(e.SMTP.Host)), ".")
-	return host == "smtp.gmail.com" ||
+	return host == "smtp.gmail.com" || host == VeridianHubGmailHost ||
 		(strings.EqualFold(e.SMTP.AuthType, "oauth2") && strings.EqualFold(e.SMTP.OAuth2Provider, "google"))
 }
 

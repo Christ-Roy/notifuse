@@ -141,3 +141,14 @@ func TestVeridianEmailProfileOverview_ReplyForwardJSONContract(t *testing.T) {
 		assert.Contains(t, string(with), key)
 	}
 }
+
+// Fiche 112 : l'écran distingue un Gmail relié au Hub (bouton Déconnecter) d'un Gmail par mot de passe d'application.
+func TestVeridianProfileType_GmailHub(t *testing.T) {
+	hub := &EmailProvider{Kind: EmailProviderKindSMTP, SMTP: &SMTPSettings{Host: VeridianHubGmailHost}}
+	assert.Equal(t, VeridianProfileTypeGmailHub, hub.VeridianProfileType())
+	app := &EmailProvider{Kind: EmailProviderKindSMTP, SMTP: &SMTPSettings{Host: "smtp.gmail.com"}}
+	assert.Equal(t, VeridianProfileTypeGmailAppPassword, app.VeridianProfileType())
+	raw, err := json.Marshal(map[string]string{"type": hub.VeridianProfileType()})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"gmail_hub"}`, string(raw))
+}

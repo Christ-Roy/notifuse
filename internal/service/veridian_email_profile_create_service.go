@@ -24,6 +24,7 @@ type veridianEmailProfileCreateService struct {
 	authService domain.AuthService
 	secretKey   string
 	logger      logger.Logger
+	hubMail     domain.VeridianHubMail // profil « Gmail (Hub) » ; nil : type refusé (fiche 112)
 }
 
 func NewVeridianEmailProfileCreateService(
@@ -31,9 +32,16 @@ func NewVeridianEmailProfileCreateService(
 	auth domain.AuthService,
 	secretKey string,
 	log logger.Logger,
+	hubMail ...domain.VeridianHubMail, // le client du Hub pour le type gmail_hub (fiche 112)
 ) domain.VeridianEmailProfileCreateService {
-	return &veridianEmailProfileCreateService{repo: repo, authService: auth, secretKey: secretKey, logger: log}
+	s := &veridianEmailProfileCreateService{repo: repo, authService: auth, secretKey: secretKey, logger: log}
+	if len(hubMail) > 0 {
+		s.hubMail = hubMail[0]
+	}
+	return s
 }
+
+var _ domain.VeridianHubGmailService = (*veridianEmailProfileCreateService)(nil)
 
 func (s *veridianEmailProfileCreateService) CreateEmailProfile(ctx context.Context, req domain.VeridianCreateEmailProfileRequest) (*domain.VeridianCreateEmailProfileResult, error) {
 	if err := req.Validate(); err != nil {
@@ -55,6 +63,10 @@ func (s *veridianEmailProfileCreateService) CreateEmailProfile(ctx context.Conte
 	workspace, err := s.repo.GetByID(ctx, req.WorkspaceID)
 	if err != nil {
 		return nil, err
+	}
+
+	if req.Type == domain.VeridianCreateProfileTypeGmailHub {
+		return s.createHubGmailProfiles(ctx, user, workspace, req)
 	}
 
 	provider, imap, err := veridianBuildProfileFromRequest(req)
@@ -108,6 +120,28 @@ func veridianBuildProfileFromRequest(req domain.VeridianCreateEmailProfileReques
 	sender := domain.EmailSender{ID: uuid.New().String(), Email: email, Name: strings.TrimSpace(req.SenderName), IsDefault: true}
 
 	switch req.Type {
+	case domain.VeridianCreateProfileTypeGmailHub:
+		// Aucun mot de passe ni réglage SMTP : l'hôte réservé aiguille l'envoi vers le Hub. Plafond de départ 30
+		// (chauffe) comme tout profil Gmail, plafond maximal selon le type du compte (450 gratuit, 1 800 Workspace).
+		cap := req.ProfileDailyCap
+		if cap <= 0 {
+			cap = domain.VeridianGmailDefaultDailyCap
+		}
+		if req.HubUserID == "" || req.HubMailAccountID == "" {
+			return nil, nil, fmt.Errorf("compte Gmail du Hub non résolu")
+		}
+		if sender.Name == "" {
+			sender.Name = email
+		}
+		return &domain.EmailProvider{
+			Kind:                     domain.EmailProviderKindSMTP,
+			SMTP: &domain.SMTPSettings{Host: domain.VeridianHubGmailHost, Port: 443, UseTLS: true, AuthType: "basic", Username: email,
+				VeridianHubUserID: req.HubUserID, VeridianHubMailAccountID: req.HubMailAccountID},
+			Senders:                  []domain.EmailSender{sender},
+			RateLimitPerMinute:       domain.VeridianCreateProfileGmailRatePerMinute,
+			VeridianProfileDailyCap:  cap,
+			VeridianGmailAccountType: req.GmailAccountType,
+		}, nil, nil
 	case domain.VeridianCreateProfileTypeGmailAppPassword:
 		password := strings.ReplaceAll(req.AppPassword, " ", "")
 		cap := req.ProfileDailyCap
@@ -120,10 +154,10 @@ func veridianBuildProfileFromRequest(req domain.VeridianCreateEmailProfileReques
 				Host: domain.VeridianGmailSMTPHost, Port: domain.VeridianGmailSMTPPort, UseTLS: true,
 				AuthType: "basic", Username: email, Password: password,
 			},
-			Senders:                   []domain.EmailSender{sender},
-			RateLimitPerMinute:        domain.VeridianCreateProfileGmailRatePerMinute,
-			VeridianProfileDailyCap:   cap,
-			VeridianGmailAccountType:  req.GmailAccountType,
+			Senders:                  []domain.EmailSender{sender},
+			RateLimitPerMinute:       domain.VeridianCreateProfileGmailRatePerMinute,
+			VeridianProfileDailyCap:  cap,
+			VeridianGmailAccountType: req.GmailAccountType,
 		}
 		imap := &domain.IMAPSettings{
 			Host: domain.VeridianGmailIMAPHost, Port: domain.VeridianGmailIMAPPort, UseTLS: true,
@@ -155,4 +189,177 @@ func veridianBuildProfileFromRequest(req domain.VeridianCreateEmailProfileReques
 		return provider, imap, nil
 	}
 	return nil, nil, fmt.Errorf("unsupported profile type: %q", req.Type)
+}
+
+// Profils « Gmail (Hub) » (VER-289, VER-297, fiche 112). La personne est celle qui est authentifiée ; ses comptes sont
+// lus au Hub, jamais crus de la requête. Un appel crée un profil par Gmail relié qui n'en a pas encore dans l'espace :
+// rejouable, et un retour de consentement manqué se rattrape au clic suivant.
+func (s *veridianEmailProfileCreateService) hubUser(user *domain.User) (string, error) {
+	if s.hubMail == nil {
+		return "", domain.NewValidationError("profil Gmail par le Hub indisponible sur ce serveur")
+	}
+	if user == nil || user.HubUserID == nil || strings.TrimSpace(*user.HubUserID) == "" {
+		return "", domain.NewValidationError("compte non relié au Hub : se connecter par Veridian")
+	}
+	return *user.HubUserID, nil
+}
+
+func veridianHubProfilesByAccount(ws *domain.Workspace) map[string]string {
+	out := map[string]string{}
+	for _, in := range ws.Integrations {
+		if in.Type == domain.IntegrationTypeEmail && in.EmailProvider.VeridianIsHubGmailProfile() && in.EmailProvider.VeridianHubAccount() != "" {
+			out[in.EmailProvider.VeridianHubAccount()] = in.ID
+		}
+	}
+	return out
+}
+
+func (s *veridianEmailProfileCreateService) createHubGmailProfiles(ctx context.Context, user *domain.User, workspace *domain.Workspace, req domain.VeridianCreateEmailProfileRequest) (*domain.VeridianCreateEmailProfileResult, error) {
+	hubUserID, err := s.hubUser(user)
+	if err != nil {
+		return nil, err
+	}
+	accts, err := s.hubMail.Comptes(ctx, hubUserID)
+	if err != nil {
+		return nil, domain.NewValidationError(err.Error())
+	}
+	if len(accts.Comptes) == 0 {
+		return nil, domain.NewValidationError(domain.ErrHubGmailNotLinked.Error())
+	}
+	existing := veridianHubProfilesByAccount(workspace)
+	result := &domain.VeridianCreateEmailProfileResult{}
+	now := time.Now().UTC()
+	for _, a := range accts.Comptes {
+		if id := existing[a.AccountID]; id != "" {
+			if result.IntegrationID == "" {
+				result.IntegrationID = id
+			}
+			continue
+		}
+		if a.NeedsReauth {
+			continue
+		}
+		r := req
+		r.SenderEmail, r.GmailAccountType = a.Email, a.VeridianGmailAccountTypeFromHub()
+		r.HubUserID, r.HubMailAccountID = hubUserID, a.AccountID
+		r.Name = "Gmail " + a.Email
+		provider, _, err := veridianBuildProfileFromRequest(r)
+		if err != nil {
+			return nil, domain.NewValidationError(err.Error())
+		}
+		integration := domain.Integration{ID: uuid.New().String(), Name: r.Name, Type: domain.IntegrationTypeEmail,
+			EmailProvider: *provider, CreatedAt: now, UpdatedAt: now}
+		if err := integration.Validate(s.secretKey); err != nil {
+			return nil, domain.NewValidationError(err.Error())
+		}
+		workspace.AddIntegration(integration)
+		veridianJoinMarketingPool(workspace, integration.ID)
+		result.IntegrationIDs = append(result.IntegrationIDs, integration.ID)
+		if len(result.IntegrationIDs) == 1 {
+			result.IntegrationID = integration.ID // le premier profil créé
+		}
+	}
+	if len(result.IntegrationIDs) == 0 {
+		if result.IntegrationID != "" {
+			return result, nil // tout est déjà là : rejeu
+		}
+		return nil, domain.NewValidationError(domain.ErrHubGmailNeedsReauth.Error())
+	}
+	if err := s.repo.Update(ctx, workspace); err != nil {
+		s.logger.WithField("workspace_id", req.WorkspaceID).WithField("error", err.Error()).Error("Failed to save Gmail (Hub) profiles")
+		return nil, err
+	}
+	return result, nil
+}
+
+// authorize : la personne authentifiée, membre avec l'écriture des profils d'envoi, et l'espace.
+func (s *veridianEmailProfileCreateService) authorize(ctx context.Context, workspaceID string) (context.Context, *domain.User, *domain.Workspace, error) {
+	if strings.TrimSpace(workspaceID) == "" {
+		return ctx, nil, nil, domain.NewValidationError("workspace_id is required")
+	}
+	ctx, user, _, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return ctx, nil, nil, fmt.Errorf("failed to authenticate user: %w", err)
+	}
+	uw, err := s.repo.GetUserWorkspace(ctx, user.ID, workspaceID)
+	if err != nil {
+		return ctx, nil, nil, err
+	}
+	if err := veridianIntegrationWriteAllowed(uw, domain.IntegrationTypeEmail); err != nil {
+		return ctx, nil, nil, err
+	}
+	ws, err := s.repo.GetByID(ctx, workspaceID)
+	if err != nil {
+		return ctx, nil, nil, err
+	}
+	return ctx, user, ws, nil
+}
+
+// GmailAccounts : les Gmail reliés de la personne, la limite de son plan et le profil de l'espace qui emploie chacun.
+func (s *veridianEmailProfileCreateService) GmailAccounts(ctx context.Context, req domain.VeridianGmailAccountsRequest) (*domain.VeridianGmailAccountsResult, error) {
+	ctx, user, ws, err := s.authorize(ctx, req.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	hubUserID, err := s.hubUser(user)
+	if err != nil {
+		return nil, err
+	}
+	accts, err := s.hubMail.Comptes(ctx, hubUserID)
+	if err != nil {
+		return nil, domain.NewValidationError(err.Error())
+	}
+	byAcct := veridianHubProfilesByAccount(ws)
+	out := &domain.VeridianGmailAccountsResult{Limite: accts.Limite, Comptes: []domain.VeridianGmailAccountView{}}
+	for _, a := range accts.Comptes {
+		out.Comptes = append(out.Comptes, domain.VeridianGmailAccountView{VeridianHubGmailAccount: a, IntegrationID: byAcct[a.AccountID]})
+	}
+	return out, nil
+}
+
+// DisconnectGmail révoque au Hub le jeton Google d'un profil « Gmail (Hub) » de l'espace. Seul le propriétaire du
+// compte Google le révoque (il peut servir dans ses autres espaces) ; la console supprime ensuite le profil
+// (workspaces.deleteIntegration). Un compte déjà parti au Hub n'est pas une erreur.
+func (s *veridianEmailProfileCreateService) DisconnectGmail(ctx context.Context, req domain.VeridianDisconnectGmailRequest) error {
+	ctx, user, ws, err := s.authorize(ctx, req.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	hubUserID, err := s.hubUser(user)
+	if err != nil {
+		return err
+	}
+	for _, in := range ws.Integrations {
+		if in.ID != req.IntegrationID {
+			continue
+		}
+		p := in.EmailProvider
+		if in.Type != domain.IntegrationTypeEmail || !p.VeridianIsHubGmailProfile() {
+			return domain.NewValidationError("ce profil n'est pas un Gmail relié au Hub")
+		}
+		if p.VeridianHubUser() != hubUserID {
+			return domain.NewValidationError("seule la personne qui a relié ce Gmail peut le déconnecter ; le profil peut être supprimé")
+		}
+		if err := s.hubMail.Deconnecter(ctx, hubUserID, p.VeridianHubAccount()); err != nil {
+			return domain.NewValidationError(err.Error())
+		}
+		return nil
+	}
+	return domain.NewValidationError("profil introuvable")
+}
+
+// veridianJoinMarketingPool met un Gmail relié dans le pool commercial (VER-297) : une campagne se répartit aussitôt
+// entre les boîtes reliées, chacune sous son plafond (départ 30/jour). Un pool implicite (le seul profil commercial
+// désigné) est repris tel quel avant l'ajout.
+func veridianJoinMarketingPool(ws *domain.Workspace, id string) {
+	ids := ws.Settings.VeridianMarketingEmailProviderIDs
+	if len(ids) == 0 && strings.TrimSpace(ws.Settings.MarketingEmailProviderID) != "" {
+		ids = []string{ws.Settings.MarketingEmailProviderID}
+	}
+	for _, x := range ids {
+		if x == id {
+			return
+		}
+	}
+	ws.Settings.VeridianMarketingEmailProviderIDs = append(append([]string{}, ids...), id)
 }

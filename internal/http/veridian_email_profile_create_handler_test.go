@@ -108,3 +108,70 @@ func TestNewVeridianEmailProfileCreateHandlerRetainsDependencies(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []byte("secret"), secret)
 }
+
+// Fiche 112 : les routes des Gmail reliés au Hub (liste, déconnexion).
+type hubGmailServiceStub struct {
+	emailProfileCreateServiceStub
+	gotWS    string
+	gotDisc  domain.VeridianDisconnectGmailRequest
+	accounts *domain.VeridianGmailAccountsResult
+	err      error
+}
+
+func (s *hubGmailServiceStub) GmailAccounts(_ context.Context, req domain.VeridianGmailAccountsRequest) (*domain.VeridianGmailAccountsResult, error) {
+	s.gotWS = req.WorkspaceID
+	return s.accounts, s.err
+}
+func (s *hubGmailServiceStub) DisconnectGmail(_ context.Context, req domain.VeridianDisconnectGmailRequest) error {
+	s.gotDisc = req
+	return s.err
+}
+
+func TestVeridianHubGmailRoutes(t *testing.T) {
+	t.Run("gmailAccounts rend les boîtes et la limite du plan", func(t *testing.T) {
+		cinq := 5
+		svc := &hubGmailServiceStub{accounts: &domain.VeridianGmailAccountsResult{Limite: &cinq,
+			Comptes: []domain.VeridianGmailAccountView{{VeridianHubGmailAccount: domain.VeridianHubGmailAccount{Email: "r@gmail.com", AccountID: "acc1"}, IntegrationID: "p1"}}}}
+		h := newCreateHandlerForTest(t, svc)
+		rec := httptest.NewRecorder()
+		h.handleGmailAccounts(rec, httptest.NewRequest(nethttp.MethodGet, "/api/veridian/emailProfiles.gmailAccounts?workspace_id=ws1", nil))
+		require.Equal(t, nethttp.StatusOK, rec.Code)
+		assert.Equal(t, "ws1", svc.gotWS)
+		assert.JSONEq(t, `{"comptes":[{"email":"r@gmail.com","type":"","account_id":"acc1","needs_reauth":false,"plafond_jour":0,"integration_id":"p1"}],"limite":5}`, rec.Body.String())
+	})
+
+	t.Run("disconnectGmail transmet le profil, un refus métier est un 400 lisible", func(t *testing.T) {
+		svc := &hubGmailServiceStub{}
+		h := newCreateHandlerForTest(t, svc)
+		rec := httptest.NewRecorder()
+		h.handleDisconnectGmail(rec, httptest.NewRequest(nethttp.MethodPost, "/api/veridian/emailProfiles.disconnectGmail",
+			strings.NewReader(`{"workspace_id":"ws1","integration_id":"p1"}`)))
+		require.Equal(t, nethttp.StatusOK, rec.Code)
+		assert.Equal(t, domain.VeridianDisconnectGmailRequest{WorkspaceID: "ws1", IntegrationID: "p1"}, svc.gotDisc)
+
+		svc.err = domain.NewValidationError("seule la personne qui a relié ce Gmail peut le déconnecter")
+		rec = httptest.NewRecorder()
+		h.handleDisconnectGmail(rec, httptest.NewRequest(nethttp.MethodPost, "/api/veridian/emailProfiles.disconnectGmail",
+			strings.NewReader(`{"workspace_id":"ws1","integration_id":"p1"}`)))
+		assert.Equal(t, nethttp.StatusBadRequest, rec.Code)
+		assert.Contains(t, rec.Body.String(), "seule la personne")
+
+		rec = httptest.NewRecorder()
+		h.handleDisconnectGmail(rec, httptest.NewRequest(nethttp.MethodPost, "/api/veridian/emailProfiles.disconnectGmail", strings.NewReader("{")))
+		assert.Equal(t, nethttp.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("routes montées seulement si le service sait parler au Hub, et derrière l'authentification", func(t *testing.T) {
+		avec := nethttp.NewServeMux()
+		newCreateHandlerForTest(t, &hubGmailServiceStub{}).RegisterRoutes(avec)
+		rec := httptest.NewRecorder()
+		avec.ServeHTTP(rec, httptest.NewRequest(nethttp.MethodGet, "/api/veridian/emailProfiles.gmailAccounts?workspace_id=ws1", nil))
+		assert.Equal(t, nethttp.StatusUnauthorized, rec.Code, "sans jeton : refusé, pas servi")
+
+		sans := nethttp.NewServeMux()
+		newCreateHandlerForTest(t, &emailProfileCreateServiceStub{}).RegisterRoutes(sans)
+		rec = httptest.NewRecorder()
+		sans.ServeHTTP(rec, httptest.NewRequest(nethttp.MethodPost, "/api/veridian/emailProfiles.disconnectGmail", strings.NewReader("{}")))
+		assert.Equal(t, nethttp.StatusNotFound, rec.Code)
+	})
+}

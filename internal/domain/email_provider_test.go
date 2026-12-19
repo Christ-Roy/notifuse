@@ -2274,3 +2274,19 @@ func TestEmailProviderValidate_RefuseEHLOInjecte(t *testing.T) {
 		t.Fatalf("CRLF dans ehlo_hostname : erreur attendue sur ehlo_hostname, obtenu %v", err)
 	}
 }
+
+// Fiche 112 : un profil « Gmail (Hub) » est un profil Gmail (plafond de départ, maximum par type de compte) et ne
+// porte aucun mot de passe d'application à valider.
+func TestEmailProvider_VeridianHubGmailPlafonds(t *testing.T) {
+	p := EmailProvider{Kind: EmailProviderKindSMTP, RateLimitPerMinute: 1,
+		Senders: []EmailSender{{ID: "s", Email: "r@gmail.com", Name: "Robert", IsDefault: true}},
+		SMTP:    &SMTPSettings{Host: VeridianHubGmailHost, Port: 443, UseTLS: true, AuthType: "basic", Username: "r@gmail.com"}}
+	require.NoError(t, p.Validate("passphrase-de-test-32-caracteres!"))
+	assert.Equal(t, VeridianGmailDefaultDailyCap, p.VeridianProfileDailyCap, "départ prudent comme tout Gmail")
+	p.VeridianProfileDailyCap = VeridianGmailPersonalHardMaxDailyCap + 1
+	assert.Error(t, p.Validate("passphrase-de-test-32-caracteres!"))
+	p.VeridianGmailAccountType = "workspace"
+	assert.NoError(t, p.Validate("passphrase-de-test-32-caracteres!"))
+	p.VeridianProfileDailyCap = VeridianGmailWorkspaceHardMaxDailyCap + 1
+	assert.Error(t, p.Validate("passphrase-de-test-32-caracteres!"))
+}

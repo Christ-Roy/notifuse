@@ -49,7 +49,7 @@ type VeridianCreateProfileIMAP struct {
 
 type VeridianCreateEmailProfileRequest struct {
 	WorkspaceID string `json:"workspace_id"`
-	// Type : smtp_imap | gmail_app_password.
+	// Type : smtp_imap | gmail_app_password | gmail_hub (le Gmail relié au Hub de la personne qui crée).
 	Type        string `json:"type"`
 	Name        string `json:"name"`
 	SenderEmail string `json:"sender_email"`
@@ -63,11 +63,16 @@ type VeridianCreateEmailProfileRequest struct {
 	AppPassword      string `json:"app_password,omitempty"`
 	GmailAccountType string `json:"gmail_account_type,omitempty"`
 	ProfileDailyCap  int    `json:"profile_daily_cap,omitempty"`
+	// Gmail (Hub) : posés par le SERVEUR depuis la personne authentifiée et le Hub, jamais lus de la requête.
+	HubUserID        string `json:"-"`
+	HubMailAccountID string `json:"-"`
 }
 
 type VeridianCreateEmailProfileResult struct {
 	IntegrationID     string `json:"integration_id"`
 	IMAPIntegrationID string `json:"imap_integration_id,omitempty"`
+	// gmail_hub : un profil par Gmail relié qui n'en avait pas encore (VER-297) ; IntegrationID = le premier.
+	IntegrationIDs []string `json:"integration_ids,omitempty"`
 }
 
 // Validate vérifie la forme de la demande. Les contrôles métier fins (plafond
@@ -76,6 +81,10 @@ type VeridianCreateEmailProfileResult struct {
 func (r *VeridianCreateEmailProfileRequest) Validate() error {
 	if strings.TrimSpace(r.WorkspaceID) == "" {
 		return fmt.Errorf("workspace_id is required")
+	}
+	// Gmail (Hub) : l'adresse est celle du Gmail relié, lue au Hub par le serveur (jamais crue de la requête).
+	if r.Type == VeridianCreateProfileTypeGmailHub {
+		return nil
 	}
 	if strings.TrimSpace(r.SenderEmail) == "" || !strings.Contains(r.SenderEmail, "@") {
 		return fmt.Errorf("a valid sender_email is required")

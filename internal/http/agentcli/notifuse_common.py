@@ -78,6 +78,8 @@ USAGE — survol (détail : notifuse <cmd> --help, ou SKILL.md)
   notifuse profiles:set-usage <ws> --id P --usage commercial|transactional|unassigned [--remplacer-transactionnel] [--remplacer-defaut] [--reprendre]
                                                               usage EXCLUSIF d'un profil : rotation commerciale, profil transactionnel réservé, ou hors service (serveur : exclusivité, rotation jamais vidée, profil vérifié)
   notifuse profiles:create <ws> --type smtp|gmail-app-password --name N --from-email E (--secret-stdin | --secret-file F) ...
+  notifuse profiles:gmail-accounts <ws>   Gmail reliés au Hub (« Connecter Gmail »), limite du plan, profil lié
+  notifuse profiles:disconnect-gmail <ws> --id P   révoque au Hub le jeton Google du profil (puis le supprimer)
                                                               crée un profil d'envoi (+ boîte IMAP liée), atomique, owner. Le secret se lit sur stdin ou dans un
                                                               fichier, JAMAIS en argument, jamais affiché ni loggé. Gmail : https://myaccount.google.com/apppasswords
   notifuse policy:show [ws] [--class C] [--explain] [--json]   règles d'envoi PAR DÉFAUT de chaque classe de fournisseur destinataire (plafond/jour, cadence, part de chauffe,
@@ -402,6 +404,8 @@ WORKSPACE_COMMANDS = frozenset({
     # Lot 5 (08/10/2026) : création d'un profil par l'API dédiée (propriétaire ; secret
     # sur stdin ou fichier) et agrégats du tableau de bord de prospection (lecture).
     "profiles:create", "prospection:stats",
+    # 19/12/2026 (VER-289, VER-297, fiche 112 de Mail) : Gmail reliés au Hub, limite du plan, déconnexion.
+    "profiles:gmail-accounts", "profiles:disconnect-gmail",
     # L3 (29/10/2026) : politique d'envoi par classe et priorité des campagnes (clé scopée, permissions vérifiées côté serveur).
     "policy:show", "policy:set", "policy:reset", "policy:priority",
     "stock:overview", "stock:config",
@@ -3075,6 +3079,20 @@ def cmd_profiles_create(a):
     jwt = owner_jwt(a.env, a.workspace)
     status, payload = call_jwt(a.env, "POST", "/api/veridian/emailProfiles.create", jwt, body=body)
     out(status, redact_secrets(payload, secrets))
+
+
+def cmd_profiles_gmail_accounts(a):
+    """Les Gmail reliés au Hub de la personne, la limite de son plan et le profil de l'espace qui emploie chacun."""
+    q = urllib.parse.urlencode({"workspace_id": a.workspace})
+    status, payload = call_jwt(a.env, "GET", "/api/veridian/emailProfiles.gmailAccounts?" + q, owner_jwt(a.env, a.workspace))
+    out(status, payload)
+
+
+def cmd_profiles_disconnect_gmail(a):
+    """Révoque au Hub le jeton Google d'un profil Gmail (Hub) ; supprimer ensuite le profil (integrations:delete)."""
+    body = {"workspace_id": a.workspace, "integration_id": a.id}
+    status, payload = call_jwt(a.env, "POST", "/api/veridian/emailProfiles.disconnectGmail", owner_jwt(a.env, a.workspace), body=body)
+    out(status, payload)
 
 
 # ---- Espace as code (15/12/2026, brief CLI/API/doc, fiche 111) -----------------------------------------------
@@ -6050,6 +6068,17 @@ def build_parser(extra=None):
     sp.add_argument("--daily-cap", type=int, help="gmail : plafond journalier du profil (défaut serveur 30)")
     sp.add_argument("--dry-run", action="store_true", help="affiche le corps de la requête, secrets masqués, sans rien envoyer")
     sp.set_defaults(func=cmd_profiles_create, _routes=["/api/veridian/emailProfiles.create"])
+
+    sp = sub.add_parser("profiles:gmail-accounts",
+                        help="Gmail reliés au Hub par « Connecter Gmail » : adresse, type, à reconnecter, plafond, limite du plan, profil lié (fiche 112)")
+    sp.add_argument("workspace")
+    sp.set_defaults(func=cmd_profiles_gmail_accounts, _routes=["/api/veridian/emailProfiles.gmailAccounts"])
+
+    sp = sub.add_parser("profiles:disconnect-gmail",
+                        help="révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite")
+    sp.add_argument("workspace")
+    sp.add_argument("--id", required=True, help="id du profil (integration_id)")
+    sp.set_defaults(func=cmd_profiles_disconnect_gmail, _routes=["/api/veridian/emailProfiles.disconnectGmail"])
 
     sp = sub.add_parser("appliquer",
         help="espace as code : applique un fichier YAML ou JSON (listes, modèles, profils d'envoi), rejouable, "

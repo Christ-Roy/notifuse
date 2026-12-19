@@ -731,3 +731,20 @@ func TestSMTPSettings_Validate_RefusesInternalLiteralHosts(t *testing.T) {
 	ok := domain.SMTPSettings{Host: "smtp.example.com", Port: 587, AuthType: "basic"}
 	assert.NoError(t, ok.Validate("passphrase"))
 }
+
+// Fiche 112 : la boîte reliée au Hub et sa personne voyagent avec le profil (identifiants, pas des secrets) ; l'hôte
+// réservé passe la validation, il n'est jamais résolu.
+func TestSMTPSettings_VeridianHubGmail(t *testing.T) {
+	s := domain.SMTPSettings{Host: domain.VeridianHubGmailHost, Port: 443, UseTLS: true, AuthType: "basic", Username: "r@gmail.com",
+		VeridianHubUserID: "hub-1", VeridianHubMailAccountID: "acc1"}
+	require.NoError(t, s.Validate("passphrase-de-test-32-caracteres!"))
+	raw, err := json.Marshal(s)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"veridian_hub_user_id":"hub-1"`)
+	assert.Contains(t, string(raw), `"veridian_hub_mail_account_id":"acc1"`)
+	var back domain.SMTPSettings
+	require.NoError(t, json.Unmarshal(raw, &back))
+	assert.Equal(t, "acc1", back.VeridianHubMailAccountID)
+	raw, _ = json.Marshal(domain.SMTPSettings{Host: "smtp.exemple.fr", Port: 587})
+	assert.NotContains(t, string(raw), "veridian_hub", "omitempty : un profil ordinaire n'en porte pas trace")
+}

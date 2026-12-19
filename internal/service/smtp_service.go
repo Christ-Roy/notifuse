@@ -449,6 +449,7 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 		}
 	}
 
+	request.EmailOptions.ReplyTo = veridianDefaultReplyTo(request) // Veridian VER-296 : réponses sur notre domaine, fiche 112
 	// Add Reply-To if specified
 	if request.EmailOptions.ReplyTo != "" {
 		if err := msg.ReplyTo(request.EmailOptions.ReplyTo); err != nil {
@@ -611,7 +612,11 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 	if _, err := msg.WriteTo(&buf); err != nil {
 		return fmt.Errorf("failed to write message: %w", err)
 	}
-	veridianSignOutgoing(ctx, request, &buf) // Veridian VER-166 : DKIM du domaine vérifié de l'espace (fiche 97)
+	veridianSignOutgoing(ctx, request, &buf)                                    // Veridian VER-166 : DKIM du domaine vérifié de l'espace (fiche 97)
+	if handled, err := veridianSendViaHub(ctx, request, buf.Bytes()); handled { // Veridian VER-289 : Gmail (Hub), fiche 112
+		remoteAttempted = true
+		return err
+	}
 
 	// Google requires the broad mail.google.com scope for SMTP XOAUTH2 and asks
 	// send-only applications to use the Gmail API with gmail.send instead. Keep

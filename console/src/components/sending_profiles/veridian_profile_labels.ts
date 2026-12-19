@@ -48,6 +48,8 @@ export function useProfileLabels() {
         return t`Gmail, app password`
       case 'gmail_oauth':
         return t`Gmail, OAuth`
+      case 'gmail_hub':
+        return t`Gmail, connected`
       case 'ses':
         return t`Amazon SES`
       case 'sparkpost':

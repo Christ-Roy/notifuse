@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { workspaceService } from '../services/api/workspace'
 import type { Integration, Workspace } from '../services/api/types'
 import {
+  emailProfilesCreateService,
   emailProfilesOverviewService,
   type EmailProfileInbox,
   type EmailProfileOverview,
@@ -16,6 +17,7 @@ import {
 import { VeridianProfileCard, type ProfileAction } from '../components/sending_profiles/veridian_profile_card'
 import { VeridianProfileEditDrawer } from '../components/sending_profiles/veridian_profile_edit_drawer'
 import { VeridianProfileWizard } from '../components/sending_profiles/veridian_profile_wizard'
+import { VeridianConnectGmailButton } from '../components/sending_profiles/veridian_connect_gmail'
 import { VeridianInboxDrawer } from '../components/sending_profiles/veridian_inbox_drawer'
 import { formatNumber } from '../components/sending_profiles/veridian_profile_labels'
 import { isWorkspaceAdministrator } from '../lib/veridian_workspace_role'
@@ -138,8 +140,10 @@ export function SendingProfilesPage() {
         break
       case 'delete':
         void run(profile, action, async () => {
+          // Gmail relié au Hub : le jeton Google est révoqué d'abord, puis le profil supprimé (fiche 112).
+          if (profile.type === 'gmail_hub') await emailProfilesCreateService.disconnectGmail(workspaceId, id)
           await deleteProfile(workspaceId, id)
-          return t`Profile deleted`
+          return profile.type === 'gmail_hub' ? t`Gmail disconnected` : t`Profile deleted`
         })
         break
     }
@@ -208,9 +212,12 @@ export function SendingProfilesPage() {
           </Text>
         </div>
         {isOwner && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
-            {t`Add a profile`}
-          </Button>
+          <Space>
+            <VeridianConnectGmailButton workspaceId={workspaceId} onConnected={reload} />
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
+              {t`Add a profile`}
+            </Button>
+          </Space>
         )}
       </div>
 

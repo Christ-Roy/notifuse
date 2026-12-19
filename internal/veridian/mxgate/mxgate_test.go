@@ -343,3 +343,31 @@ func TestReceive_AuthenticationResults(t *testing.T) {
 		t.Fatalf("DKIM aligné : repli attendu : %q", f.raw)
 	}
 }
+
+// TestReceive_DomaineDeReponse (VER-296, fiche 112) : <id du profil>@domaine de réponse va dans la boîte de CE profil,
+// quel que soit son espace ; toute autre adresse du domaine est refusée (550) ; domaine éteint : rien n'est reçu.
+func TestReceive_DomaineDeReponse(t *testing.T) {
+	l := &lister{ws: []*domain.Workspace{ws("gbc", "jc@boite.fr"), ws("rb", "zz@boite.fr", "r@gmail.com")}}
+	p := NewProfiles(l, []string{"boite.fr"}).WithReplyDomain(" Reponses.Test ")
+	got, err := p.Lookup(context.Background(), "<RBP1@reponses.test>")
+	if err != nil || got.WorkspaceID != "rb" || got.ProfileID != "rb-p1" || got.Address != "r@gmail.com" {
+		t.Fatalf("adresse de réponse du profil rb-p1 : %+v %v", got, err)
+	}
+	got, err = p.Lookup(context.Background(), "gbcp0@reponses.test")
+	if err != nil || got.WorkspaceID != "gbc" || got.ProfileID != "gbc-p0" {
+		t.Fatalf("un autre espace, sa propre boîte : %+v %v", got, err)
+	}
+	for _, a := range []string{"contact@reponses.test", "postmaster@reponses.test", "rbp9@reponses.test"} {
+		if _, err := p.Lookup(context.Background(), a); !errors.Is(err, ErrUnknown) {
+			t.Fatalf("%s : aucun attrape-tout sur le domaine de réponse, %v", a, err)
+		}
+	}
+	if _, err := NewProfiles(l, []string{"boite.fr"}).Lookup(context.Background(), "rbp1@reponses.test"); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("domaine de réponse non déclaré : refusé, %v", err)
+	}
+	f := &fake{}
+	addr := startDomains(t, f, l, "boite.fr")
+	if err := send(addr, "rbp1@reponses.test"); err == nil || !strings.HasPrefix(err.Error(), "550") {
+		t.Fatalf("serveur sans domaine de réponse : 550, %v", err)
+	}
+}

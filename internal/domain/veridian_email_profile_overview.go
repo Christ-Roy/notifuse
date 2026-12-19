@@ -19,6 +19,7 @@ const (
 	VeridianProfileTypeSMTP             = "smtp"
 	VeridianProfileTypeGmailAppPassword = "gmail_app_password"
 	VeridianProfileTypeGmailOAuth       = "gmail_oauth"
+	VeridianProfileTypeGmailHub         = "gmail_hub" // relié au Hub par « Connecter Gmail » (fiche 112)
 )
 
 // VeridianProfileType classe un profil : SMTP générique, Gmail par mot de passe
@@ -29,6 +30,9 @@ func (e *EmailProvider) VeridianProfileType() string {
 	}
 	if e.Kind != EmailProviderKindSMTP {
 		return string(e.Kind)
+	}
+	if e.VeridianIsHubGmailProfile() {
+		return VeridianProfileTypeGmailHub
 	}
 	if e.VeridianIsGmailProfile() {
 		if e.SMTP != nil && e.SMTP.AuthType == "oauth2" {

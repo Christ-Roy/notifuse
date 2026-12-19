@@ -163,7 +163,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `70` politique d'envoi par classe en données (presets JSON), priorité, stock par classe (V66)
 
 **Cold outbound — UI console & self-service**
-- `06` réglages cold · `07` contacts par classe · `09` Gmail par mot de passe d'application · `12` config cold et IMAP
+- `06` réglages cold · `07` contacts par classe · `09` Gmail, mot de passe d'app · `112` **Connecter Gmail** par le Hub, réponses sur notre domaine · `12` config cold et IMAP
 
 **Cold outbound — KPI, dashboard, events**
 - `34` events cold↔web → Hub · `35` KPI cold · `36` 500 `bounce_type` · `37` erreurs du wrapper analytics

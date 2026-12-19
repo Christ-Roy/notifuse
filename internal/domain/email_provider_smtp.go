@@ -46,6 +46,12 @@ type SMTPSettings struct {
 	// Consommé dans internal/service/smtp_service.go (tls.Config).
 	SkipTLSVerify bool `json:"skip_tls_verify,omitempty"`
 
+	// Veridian fork — profil « Gmail (Hub) » (19/12/2026, VER-289, fiche 112) : la boîte reliée AU HUB par
+	// « Connecter Gmail » (le jeton Google y reste) et la personne qui l'a reliée. Host vaut alors
+	// VeridianHubGmailHost (réservé, jamais résolu). Identifiants, pas des secrets. omitempty, sans migration.
+	VeridianHubUserID        string `json:"veridian_hub_user_id,omitempty"`
+	VeridianHubMailAccountID string `json:"veridian_hub_mail_account_id,omitempty"`
+
 	// decoded username, not stored in the database
 	// decoded password , not stored in the database
 	Username string `json:"username"`

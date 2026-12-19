@@ -250,15 +250,19 @@ export function VeridianProfileCard({ profile, all, isOwner, busy, onAction, now
             {t`Edit`}
           </Button>
           <Popconfirm
-            title={t`Delete this profile?`}
-            description={t`Credentials are erased. Refused while messages are still queued.`}
-            okText={t`Delete`}
+            title={profile.type === 'gmail_hub' ? t`Disconnect this Gmail?` : t`Delete this profile?`}
+            description={
+              profile.type === 'gmail_hub'
+                ? t`Google access is revoked, then the profile is deleted. Refused while messages are still queued.`
+                : t`Credentials are erased. Refused while messages are still queued.`
+            }
+            okText={profile.type === 'gmail_hub' ? t`Disconnect` : t`Delete`}
             okButtonProps={{ danger: true }}
             cancelText={t`Cancel`}
             onConfirm={() => onAction('delete', profile)}
           >
             <Button size="small" danger disabled={!!busy} loading={busy === 'delete'}>
-              {t`Delete`}
+              {profile.type === 'gmail_hub' ? t`Disconnect` : t`Delete`}
             </Button>
           </Popconfirm>
         </Space>
