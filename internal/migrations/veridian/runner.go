@@ -5,7 +5,14 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"sync"
 )
+
+// RunAllParallel borne les workspaces migrés en même temps au démarrage. 20/12 : la boucle séquentielle
+// prenait 93 s sur app-01 et plus de 3 min sur ovh-prod (une connexion par espace vers pg-saas), au-delà de
+// la marge du check de santé (90 s de grâce + 6 x 15 s) : le déploiement prod échouait deux fois de suite.
+// 8 reste loin du plafond du gestionnaire de connexions (45, 2 par base).
+var RunAllParallel = 8
 
 const trackingTable = `CREATE TABLE IF NOT EXISTS veridian_migrations (
 	number INTEGER PRIMARY KEY,
@@ -139,20 +146,42 @@ func (r *Registry) RunAll(ctx context.Context, sys *sql.DB, src WorkspaceSource,
 		return rep, fmt.Errorf("liste des workspaces: %w", err)
 	}
 	sort.Strings(ids)
+	n := RunAllParallel
+	if n < 1 {
+		n = 1
+	}
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		slot = make(chan struct{}, n)
+	)
 	for _, id := range ids {
-		conn, err := src.Conn(ctx, id)
-		if err == nil {
+		wg.Add(1)
+		slot <- struct{}{}
+		go func(id string) {
+			defer wg.Done()
+			defer func() { <-slot }()
+			conn, err := src.Conn(ctx, id)
 			var p []int
-			p, err = r.ApplyWorkspace(ctx, conn, id)
+			if err == nil {
+				p, err = r.ApplyWorkspace(ctx, conn, id)
+			}
+			mu.Lock()
+			defer mu.Unlock()
 			if len(p) > 0 {
 				rep.Workspaces[id] = p
 			}
-		}
-		if err != nil {
-			rep.Failures = append(rep.Failures, Failure{Scope: id, Err: err})
-			if log != nil {
-				log.Error(fmt.Sprintf("veridian migrations: workspace %s: %v", id, err))
+			if err != nil {
+				rep.Failures = append(rep.Failures, Failure{Scope: id, Err: err})
 			}
+		}(id)
+	}
+	wg.Wait()
+	// Journal et rapport dans l'ordre des ids, quel que soit l'ordre d'arrivée des exemplaires parallèles.
+	sort.Slice(rep.Failures, func(i, j int) bool { return rep.Failures[i].Scope < rep.Failures[j].Scope })
+	if log != nil {
+		for _, f := range rep.Failures {
+			log.Error(fmt.Sprintf("veridian migrations: workspace %s: %v", f.Scope, f.Err))
 		}
 	}
 	if log != nil {

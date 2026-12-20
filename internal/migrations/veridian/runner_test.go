@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -149,6 +151,42 @@ func TestRunAll_WorkspaceFailureDoesNotStopOthers(t *testing.T) {
 	assert.Equal(t, 1, log.errs, "l'échec doit être journalisé en erreur")
 	assert.NoError(t, sysMock.ExpectationsWereMet())
 	assert.NoError(t, goodMock.ExpectationsWereMet())
+}
+
+type slowSource struct {
+	ids   []string
+	delay time.Duration
+}
+
+func (f slowSource) IDs(context.Context) ([]string, error) { return f.ids, nil }
+func (f slowSource) Conn(context.Context, string) (*sql.DB, error) {
+	time.Sleep(f.delay)
+	return nil, errors.New("base introuvable")
+}
+
+// 20/12 : la boucle séquentielle dépassait la marge du check de santé en prod (déploiement en échec deux fois).
+func TestRunAll_WorkspacesAreMigratedInParallel(t *testing.T) {
+	r := NewRegistry()
+	require.NoError(t, r.Register(Spec{Number: 63, Lot: "L1", Name: "a", Workspace: []string{"CREATE TABLE IF NOT EXISTS a (id INT)"}}))
+	sys, sysMock, _ := sqlmock.New()
+	defer sys.Close()
+	sysMock.ExpectExec(`CREATE TABLE IF NOT EXISTS veridian_migrations`).WillReturnResult(sqlmock.NewResult(0, 0))
+	expectApplied(sysMock, 63, true)
+	sysMock.ExpectRollback()
+
+	ids := make([]string, 16)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("ws%02d", 15-i) // désordonnés : le rapport doit revenir trié
+	}
+	log := &nopLog{}
+	start := time.Now()
+	rep, err := r.RunAll(context.Background(), sys, slowSource{ids: ids, delay: 100 * time.Millisecond}, log)
+	require.NoError(t, err)
+	assert.Less(t, time.Since(start), 800*time.Millisecond, "16 espaces à 100 ms : séquentiel = 1,6 s")
+	require.Len(t, rep.Failures, 16)
+	assert.Equal(t, "ws00", rep.Failures[0].Scope)
+	assert.Equal(t, "ws15", rep.Failures[15].Scope)
+	assert.Equal(t, 16, log.errs)
 }
 
 func TestRunAll_SystemFailureIsFatal(t *testing.T) {
