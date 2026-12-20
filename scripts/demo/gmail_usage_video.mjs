@@ -11,7 +11,7 @@ import path from 'node:path'
 const require = createRequire(path.join(process.env.NODE_PATH || '/tmp/node_modules', 'x.js'))
 const { chromium } = require('playwright-core')
 
-const BASE = 'https://notifuse.app.veridian.site/console/workspace/robertbrunon'
+const BASE = 'https://notifuse.app.veridian.site/console/workspace/' + (process.env.DEMO_WS || 'veridiandemo')
 const TAG = process.env.DEMO_TAG || 'a'
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-'))
 const CHURN = path.join(OUT, 'churned-b2b-customers.csv')
@@ -49,11 +49,11 @@ const langue = (page, lang) => page.evaluate(async (lang) => {
   localStorage.setItem('locale', lang); return r.status
 }, lang)
 
-const MENU = { '/lists': 'Lists', '/automations': 'Automations', '/sending-profiles': 'Sending profiles' }
-const ATTENDU = { '/lists': 'Churned B2B customers', '/automations': 'Contact form follow-up (Gmail)', '/sending-profiles': 'Gmail, connected' }
+const MENU = { '/lists': 'Lists', '/automations': 'Automations', '/sending-profiles': 'Sending profiles', '/logs': 'Sending log' }
+const ATTENDU = { '/lists': 'Churned B2B customers', '/automations': 'Contact form follow-up (Gmail)', '/sending-profiles': 'Gmail, connected', '/logs': 'Sending log' }
 // 20/12 (Robert : « y a que des chargements ») : page.goto rechargeait l'application à chaque étape. On clique dans
 // le menu (navigation sans rechargement) et on attend le contenu réel avant de filmer la suite.
-async function aller(page, route, attente = 2) {
+async function aller(page, route, attente = 0.4) {
   await page.locator('aside, .ant-layout-sider').first().getByText(MENU[route], { exact: true }).first().click()
   await page.getByText(ATTENDU[route]).first().waitFor({ timeout: 30000 })
   await page.waitForLoadState('networkidle').catch(() => {}); await pause(attente)
@@ -71,7 +71,7 @@ async function legende(page, texte) {
     }
     b.textContent = texte
   }, texte)
-  await pause(2.5)
+  await pause(3)
 }
 
 async function importer(page, fichier, liste) {
@@ -125,20 +125,29 @@ try {
   await aller(v, '/automations')
   await legende(v, 'Step 3/6 · Live automation: every new contact-form lead gets a thank-you email from the connected Gmail')
   await snap(v, 'automations')
-  await aller(v, '/lists', 1)
+  await aller(v, '/lists')
   await legende(v, 'Step 4/6 · Import a new contact-form lead (test address)')
   await importer(v, LEADS, 'Contact form leads')
-  await aller(v, '/automations', 1)
+  await aller(v, '/automations')
   await legende(v, 'Step 4/6 · The lead is enrolled in the automation (Enrolled: 1)')
   await snap(v, 'automation-inscrit')
-  await aller(v, '/sending-profiles', 1)
-  const carte = v.locator('.ant-card').filter({ hasText: 'Gmail, connected' }).first()
-  await carte.scrollIntoViewIfNeeded()
-  await legende(v, 'Step 5/6 · The Gmail account connected through Veridian sends a real email (Gmail API, users.messages.send)')
-  await snap(v, 'profil-gmail')
-  await carte.getByRole('button', { name: 'Test', exact: true }).click()
-  await v.getByText('Test message sent to').first().waitFor({ timeout: 60000 }); await pause(3.5)
-  await snap(v, 'test-envoye')
+  // v4 : l'envoi réel de l'automation par le Gmail connecté, lu dans le journal d'envoi. L'attente est notée
+  // (coupes.txt) et coupée au montage.
+  const attente0 = (Date.now() - t0) / 1000
+  let vu = false
+  await aller(v, '/logs', 0.5)
+  for (let k = 0; k < 100 && !vu; k++) {
+    // Re-cliquer le menu ne recharge pas la liste (20/12 : l'envoi reçu n'apparaissait jamais) : bouton d'actualisation.
+    await v.locator('button:has(.anticon-reload), button:has(.anticon-sync)').first().click().catch(() => {})
+    await pause(1.5)
+    vu = await v.getByText(`r.brunon+formlead${TAG}@veridian.site`).first().isVisible().catch(() => false)
+    if (!vu) await pause(6)
+  }
+  const attente1 = (Date.now() - t0) / 1000
+  if (process.env.DEMO_OUT && attente1 - attente0 > 6) fs.writeFileSync(path.join(process.env.DEMO_OUT, 'coupe.txt'), `${attente0 + 2} ${attente1 - 1}`)
+  if (!vu) throw new Error('envoi de l\'automation absent du journal après 5 min')
+  await legende(v, 'Step 5/6 · The automation sent the email from the connected Gmail (Gmail API, users.messages.send)')
+  await pause(3); await snap(v, 'journal-envoye')
 } catch (e) {
   console.log('ETAPE EN ECHEC :', String(e).slice(0, 400))
   try { await snap(v, 'echec') } catch {}
