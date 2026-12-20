@@ -49,14 +49,35 @@ const langue = (page, lang) => page.evaluate(async (lang) => {
   localStorage.setItem('locale', lang); return r.status
 }, lang)
 
-async function aller(page, route, attente = 4) {
-  await page.goto(BASE + route); await page.waitForLoadState('networkidle'); await pause(attente)
+const MENU = { '/lists': 'Lists', '/automations': 'Automations', '/sending-profiles': 'Sending profiles' }
+const ATTENDU = { '/lists': 'Churned B2B customers', '/automations': 'Contact form follow-up (Gmail)', '/sending-profiles': 'Gmail, connected' }
+// 20/12 (Robert : « y a que des chargements ») : page.goto rechargeait l'application à chaque étape. On clique dans
+// le menu (navigation sans rechargement) et on attend le contenu réel avant de filmer la suite.
+async function aller(page, route, attente = 2) {
+  await page.locator('aside, .ant-layout-sider').first().getByText(MENU[route], { exact: true }).first().click()
+  await page.getByText(ATTENDU[route]).first().waitFor({ timeout: 30000 })
+  await page.waitForLoadState('networkidle').catch(() => {}); await pause(attente)
+}
+
+// Bandeau d'étape incrusté dans la page (Robert : « on comprend pas grand chose »).
+async function legende(page, texte) {
+  await page.evaluate((texte) => {
+    let b = document.getElementById('demo-legende')
+    if (!b) {
+      b = document.createElement('div'); b.id = 'demo-legende'
+      b.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:99999;background:#1f1147;' +
+        'color:#fff;font:600 26px/1.35 Inter,Arial,sans-serif;padding:16px 28px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:1500px;text-align:center'
+      document.body.appendChild(b)
+    }
+    b.textContent = texte
+  }, texte)
+  await pause(2.5)
 }
 
 async function importer(page, fichier, liste) {
   // Depuis la carte de la liste (« Import Contacts to List », liste présélectionnée) : la page Contacts montrerait
   // les adresses de vrais prospects, rien de tel à l'image.
-  await aller(page, '/lists', 2)
+  await aller(page, '/lists', 1)
   const tete = page.locator('.ant-card-head').filter({ hasText: liste }).first()
   await tete.scrollIntoViewIfNeeded(); await pause(1.5)
   await tete.locator('button:has(.anticon-upload)').first().click(); await pause(1.5)
@@ -93,21 +114,30 @@ console.log('langue en :', await langue(page, 'en'))
 const etat = await ctx.storageState()
 const rec = await br.newContext({ viewport: { width: 1920, height: 1080 }, locale: 'en-US', storageState: etat,
   recordVideo: { dir: OUT, size: { width: 1920, height: 1080 } } })
+const t0 = Date.now()
 const v = await rec.newPage()
 try {
-  await aller(v, '/lists'); await snap(v, 'listes')
+  await v.goto(BASE + '/lists'); await v.getByText('Churned B2B customers').first().waitFor({ timeout: 60000 })
+  await v.waitForLoadState('networkidle').catch(() => {}); await pause(1)
+  if (process.env.DEMO_OUT) fs.writeFileSync(path.join(process.env.DEMO_OUT, 'debut.txt'), String((Date.now() - t0) / 1000))
+  await legende(v, 'Step 2/6 · Import an opt-in list: churned B2B customers who agreed to hear from us')
   await importer(v, CHURN, 'Churned B2B customers')
-  await aller(v, '/automations'); await snap(v, 'automations')
+  await aller(v, '/automations')
+  await legende(v, 'Step 3/6 · Live automation: every new contact-form lead gets a thank-you email from the connected Gmail')
+  await snap(v, 'automations')
+  await aller(v, '/lists', 1)
+  await legende(v, 'Step 4/6 · Import a new contact-form lead (test address)')
   await importer(v, LEADS, 'Contact form leads')
-  await aller(v, '/automations', 3)
-  await v.getByText('Contact form follow-up (Gmail)').first().scrollIntoViewIfNeeded(); await pause(3)
+  await aller(v, '/automations', 1)
+  await legende(v, 'Step 4/6 · The lead is enrolled in the automation (Enrolled: 1)')
   await snap(v, 'automation-inscrit')
-  // Envoi réel par users.messages.send : le test du profil Gmail (Hub), vers l'adresse du propriétaire.
-  await aller(v, '/sending-profiles', 3)
+  await aller(v, '/sending-profiles', 1)
   const carte = v.locator('.ant-card').filter({ hasText: 'Gmail, connected' }).first()
-  await carte.scrollIntoViewIfNeeded(); await pause(2); await snap(v, 'profil-gmail')
+  await carte.scrollIntoViewIfNeeded()
+  await legende(v, 'Step 5/6 · The Gmail account connected through Veridian sends a real email (Gmail API, users.messages.send)')
+  await snap(v, 'profil-gmail')
   await carte.getByRole('button', { name: 'Test', exact: true }).click()
-  await v.getByText('Test message sent to').first().waitFor({ timeout: 60000 }); await pause(4)
+  await v.getByText('Test message sent to').first().waitFor({ timeout: 60000 }); await pause(3.5)
   await snap(v, 'test-envoye')
 } catch (e) {
   console.log('ETAPE EN ECHEC :', String(e).slice(0, 400))
