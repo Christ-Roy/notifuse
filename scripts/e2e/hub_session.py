@@ -219,15 +219,25 @@ class CompteTest:
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "internal", "http", "agentcli"))
             from notifuse_common import hmac_headers  # signature v2 du Hub, la même que la CLI embarquée
             entetes = hmac_headers(self._secret_mail, raw, methode, route)
-        req = urllib.request.Request(self._mail + route, data=raw.encode(), method=methode,
-                                     headers={"Content-Type": "application/json", "User-Agent": UA, **entetes})
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                return r.status
-        except urllib.error.HTTPError as e:
-            raise NonAbouti(etape, f"HTTP {e.code}")
-        except (urllib.error.URLError, OSError) as e:
-            raise NonAbouti(etape, f"injoignable : {str(e)[:100]}")
+        # 20/12 : le staging de Mail s'endort (Sablier) ; le réveil répond 307 puis 50x pendant ~45 s. Run 50554068424 :
+        # « (c bis) provision Mail (HTTP 307) » deux fois. Même régime que jeton_service : 16 essais, ~140 s au plus.
+        attendre = getattr(self, "_attendre", time.sleep)
+        derniere = ""
+        for essai in range(1, jeton_service.ESSAIS + 1):
+            req = urllib.request.Request(self._mail + route, data=raw.encode(), method=methode,
+                                         headers={"Content-Type": "application/json", "User-Agent": UA, **entetes})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                if e.code not in (307, 502, 503, 504):
+                    raise NonAbouti(etape, f"HTTP {e.code}")
+                derniere = f"HTTP {e.code}"
+            except (urllib.error.URLError, OSError) as e:
+                derniere = f"injoignable : {str(e)[:100]}"
+            if essai < jeton_service.ESSAIS:
+                attendre(jeton_service.pause(essai))
+        raise NonAbouti(etape, f"{derniere} après {jeton_service.ESSAIS} essais (Mail de staging endormi ?)")
 
     def retirer_mail(self):
         if getattr(self, "espace", None):

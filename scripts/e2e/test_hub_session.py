@@ -169,6 +169,46 @@ class Cas(unittest.TestCase):
     def lancer(self):
         return hs.CompteTest.creer("proprio", hub=self.hub, secret=SECRET)
 
+    def test_provision_attend_le_reveil_du_staging(self):
+        # Run 50554068424 (20/12) : le staging endormi répondait 307 ; la provision doit réessayer, pas abandonner.
+        class Reveil(BaseHTTPRequestHandler):
+            n = 0
+            def log_message(self, *a): pass
+            def do_POST(self):
+                Reveil.n += 1
+                self.send_response(307 if Reveil.n <= 2 else 200)
+                self.send_header("Location", "/reveil")
+                self.end_headers()
+        srv, url = serveur(Reveil)
+        try:
+            c = hs.CompteTest.__new__(hs.CompteTest)
+            c._mail, c._ids_service, c._jwt_service, c._attendre = url, ("id", "s"), "jeton", lambda _: None
+            self.assertEqual(c._signe("(c bis) provision Mail", "POST", "/api/tenants/provision", {}), 200)
+            self.assertEqual(Reveil.n, 3, "deux 307 de réveil, puis la provision passe")
+            Reveil.n = -100  # toujours 307 : non abouti après tous les essais, jamais un faux vert
+            with self.assertRaises(hs.NonAbouti):
+                c._signe("(c bis) provision Mail", "POST", "/api/tenants/provision", {})
+        finally:
+            srv.shutdown()
+
+    def test_provision_refus_definitif_non_reessaye(self):
+        class Refus(BaseHTTPRequestHandler):
+            n = 0
+            def log_message(self, *a): pass
+            def do_POST(self):
+                Refus.n += 1
+                self.send_response(403)
+                self.end_headers()
+        srv, url = serveur(Refus)
+        try:
+            c = hs.CompteTest.__new__(hs.CompteTest)
+            c._mail, c._ids_service, c._jwt_service, c._attendre = url, ("id", "s"), "jeton", lambda _: None
+            with self.assertRaises(hs.NonAbouti):
+                c._signe("(c bis) provision Mail", "POST", "/api/tenants/provision", {})
+            self.assertEqual(Refus.n, 1, "un 403 ne se réessaie pas")
+        finally:
+            srv.shutdown()
+
     def test_nominal(self):
         if self.cle:
             os.environ["E2E_SABOTER"] = self.cle
