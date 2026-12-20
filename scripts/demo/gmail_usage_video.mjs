@@ -117,7 +117,11 @@ try {
   console.log('langue fr :', await langue(page, 'fr'))
   await br.close()
 }
-for (const p of [...shots, ...fs.readdirSync(OUT).filter((f) => f.endsWith('.webm')).map((f) => path.join(OUT, f))]) {
+// DEMO_OUT : la vidéo brute y est copiée pour le montage sur le nœud (20/12 : 3,5 Mo de base64 sur une seule ligne
+// de journal sont arrivés corrompus) ; seules les captures sortent ici.
+const videos = fs.readdirSync(OUT).filter((f) => f.endsWith('.webm')).map((f) => path.join(OUT, f))
+if (process.env.DEMO_OUT && videos.length) fs.copyFileSync(videos[0], path.join(process.env.DEMO_OUT, 'partA.webm'))
+for (const p of [...shots, ...(process.env.DEMO_OUT ? [] : videos)]) {
   console.log(`===FICHIER ${path.basename(p)}===`)
   console.log(fs.readFileSync(p).toString('base64'))
   console.log('===FIN===')
