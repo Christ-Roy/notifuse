@@ -113,6 +113,23 @@ func TestRelayGate_TransactionalAndNonSMTPAreNeverHeld(t *testing.T) {
 	}
 }
 
+// 20/12 : un profil Gmail (Hub) envoie par l'API Gmail ; la porte cherchait l'IP de l'hôte réservé et reportait toute
+// séquence (relay_unverified). Il n'a aucun relais à contrôler.
+func TestRelayGate_HubGmailIsNeverHeld(t *testing.T) {
+	f := &fakeRelayChecker{check: RelayCheck{State: RelayUnverified}}
+	SetVeridianRelayChecker(f, nil)
+	t.Cleanup(func() { SetVeridianRelayChecker(nil, nil) })
+	w := &EmailQueueWorker{ctx: context.Background()}
+	gmail := veridianFailoverCandidate{IntegrationID: "g", Provider: &domain.EmailProvider{Kind: domain.EmailProviderKindSMTP,
+		SMTP: &domain.SMTPSettings{Host: domain.VeridianHubGmailHost, VeridianHubUserID: "u1", VeridianHubMailAccountID: "a1"}}}
+	if v := w.veridianRelayBlocklistVerdict(&domain.Workspace{ID: "ws"}, gmail, relayEntry(domain.EmailQueueSourceAutomation)); v.Blocked() {
+		t.Fatalf("profil Gmail (Hub) retenu: %+v", v)
+	}
+	if f.calls != 0 {
+		t.Fatal("aucune résolution de relais pour un envoi par l'API Gmail")
+	}
+}
+
 // Sans vérificateur branché (assemblage de test), la porte ne bloque rien.
 func TestRelayGate_NotWiredPasses(t *testing.T) {
 	SetVeridianRelayChecker(nil, nil)

@@ -104,6 +104,11 @@ func (w *EmailQueueWorker) veridianRelayBlocklistVerdict(workspace *domain.Works
 	if p == nil || p.Kind != domain.EmailProviderKindSMTP || p.SMTP == nil || strings.TrimSpace(p.SMTP.Host) == "" {
 		return veridianSkippedVerdict(domain.VeridianGateRelay, "not an SMTP relay")
 	}
+	// Gmail (Hub) : l'envoi part par l'API Gmail de Google, aucun relais à nous ; l'hôte réservé ne se résout pas
+	// (20/12, espace de démo : « IP du relais gmail.hub.veridian.internal introuvable », toute séquence reportée).
+	if p.VeridianIsHubGmailProfile() {
+		return veridianSkippedVerdict(domain.VeridianGateRelay, "Gmail API (Hub), no relay")
+	}
 	host := strings.ToLower(strings.TrimSpace(p.SMTP.Host))
 	ctx := w.ctx
 	if ctx == nil {
