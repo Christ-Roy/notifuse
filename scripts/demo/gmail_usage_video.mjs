@@ -138,10 +138,16 @@ try {
   await aller(v, '/logs', 0.5)
   for (let k = 0; k < 100 && !vu; k++) {
     // Re-cliquer le menu ne recharge pas la liste (20/12 : l'envoi reçu n'apparaissait jamais) : bouton d'actualisation.
-    await v.locator('button:has(.anticon-reload), button:has(.anticon-sync)').first().click().catch(() => {})
-    await pause(1.5)
+    // Aller-retour par le menu : la page du journal est remontée, la liste relue (20/12 : le bouton d'actualisation
+    // n'était pas trouvé, 30 s de délai par tentative, prise bloquée 45 min).
+    if (k > 0) {
+      await v.locator('aside, .ant-layout-sider').first().getByText('Automations', { exact: true }).first().click({ timeout: 5000 }).catch(() => {})
+      await pause(1)
+      await v.locator('aside, .ant-layout-sider').first().getByText('Sending log', { exact: true }).first().click({ timeout: 5000 }).catch(() => {})
+    }
+    await pause(2)
     vu = await v.getByText(`r.brunon+formlead${TAG}@veridian.site`).first().isVisible().catch(() => false)
-    if (!vu) await pause(6)
+    if (!vu) await pause(5)
   }
   const attente1 = (Date.now() - t0) / 1000
   if (process.env.DEMO_OUT && attente1 - attente0 > 6) fs.writeFileSync(path.join(process.env.DEMO_OUT, 'coupe.txt'), `${attente0 + 2} ${attente1 - 1}`)
