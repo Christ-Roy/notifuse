@@ -54,12 +54,13 @@ async function aller(page, route, attente = 4) {
 }
 
 async function importer(page, fichier, liste) {
-  await aller(page, '/contacts', 2)
-  await page.getByRole('button', { name: 'Import from CSV' }).first().click(); await pause(1.5)
-  await page.locator('input[type=file]').last().setInputFiles(fichier); await pause(2)
-  await page.locator('.ant-drawer-open .ant-select').filter({ hasText: 'Select lists to add contacts to' }).first().click()
-  await pause(0.6); await page.keyboard.type(liste, { delay: 60 }); await pause(0.8)
-  await page.keyboard.press('Enter'); await pause(0.5); await page.keyboard.press('Escape'); await pause(1.2)
+  // Depuis la carte de la liste (« Import Contacts to List », liste présélectionnée) : la page Contacts montrerait
+  // les adresses de vrais prospects, rien de tel à l'image.
+  await aller(page, '/lists', 2)
+  const tete = page.locator('.ant-card-head').filter({ hasText: liste }).first()
+  await tete.scrollIntoViewIfNeeded(); await pause(1.5)
+  await tete.locator('button:has(.anticon-upload)').first().click(); await pause(1.5)
+  await page.locator('.ant-drawer-open input[type=file]').last().setInputFiles(fichier); await pause(3)
   await snap(page, 'import-pret')
   await page.getByRole('button', { name: 'Start Upload' }).click()
   await page.getByText('Upload Complete').waitFor({ timeout: 60000 }); await pause(2.5)
@@ -73,7 +74,7 @@ const page = await ctx.newPage()
 const ou = () => { const u = new URL(page.url()); return u.host + u.pathname }
 await page.goto(process.env.LIEN_SESSION)
 try {
-  await page.waitForURL('**notifuse.app.veridian.site/console/**', { timeout: 45000 })
+  await page.waitForURL(/notifuse\.app\.veridian\.site\/console\/workspace\//, { timeout: 45000 })
 } catch {
   console.log('arrivée hors console :', ou()); await snap(page, 'arrivee')
   // La session Hub est posée : la console Mail se connecte par OIDC (bouton unique « Se connecter », prompt=none).
