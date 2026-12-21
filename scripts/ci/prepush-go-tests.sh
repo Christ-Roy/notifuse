@@ -23,11 +23,20 @@ PKGS="$(echo "$PKGS" | tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ' ')"
 BUILD=0; echo "$CHANGED" | grep -q -E '^go\.(mod|sum)$' && BUILD=1
 # Le module Go est à la racine ; les sous-modules (telemetry/...) se testent dans leur propre dossier : ici, seulement ceux du module racine.
 PKGS="$(for p in $PKGS; do d="${p#./}"; m="$d"; while [ "$m" != "." ] && [ ! -f "$m/go.mod" ]; do m="$(dirname "$m")"; done; [ "$m" = "." ] && echo "$p"; done | tr '\n' ' ')"
-echo "prepush-go-tests : paquets ${PKGS:-aucun}$([ "$BUILD" = 1 ] && echo ' + go build ./...')"
+# tests/integration exige une base et un SMTP réels (INTEGRATION_TESTS, job « Go » sur dev/main) : comme le job unitaire de
+# go.yml, on ne le joue pas ici, on le compile et le vérifie (vet avec le tag integration). Le 21/12, le jouer sur lourd
+# rendait 30 faux rouges (pool de connexions sans base, SMTP local refusé par la garde réseau).
+VETONLY=""
+if echo " $PKGS " | grep -q ' ./tests/integration '; then
+  VETONLY="./tests/integration"
+  PKGS="$(echo " $PKGS " | sed 's# ./tests/integration # #' | xargs)"
+fi
+echo "prepush-go-tests : paquets ${PKGS:-aucun}$([ -n "$VETONLY" ] && echo " + vet -tags integration $VETONLY")$([ "$BUILD" = 1 ] && echo ' + go build ./...')"
 cat > /tmp/prepush-go-tests.$$ <<EOF
 set -e
 $([ "$BUILD" = 1 ] && echo 'go build ./...')
 $([ -n "$PKGS" ] && echo "go vet $PKGS && go test -count=1 $PKGS")
+$([ -n "$VETONLY" ] && echo "go vet -tags integration $VETONLY")
 EOF
 CMD="$(cat /tmp/prepush-go-tests.$$)"; rm -f /tmp/prepush-go-tests.$$
 [ -n "$(echo "$CMD" | grep -v -E '^(set -e)?$')" ] || { echo "prepush-go-tests : rien à lancer"; exit 0; }
