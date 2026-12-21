@@ -14,6 +14,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
+	"github.com/Notifuse/notifuse/pkg/sceau"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -3122,6 +3123,8 @@ func (p *failingProcessor) Process(context.Context, *domain.Task, time.Time) (bo
 // this replaced) leaves the shared client's timeout in charge, which is how a
 // 50s broadcast slice ended up cancelled by a 53s client.
 func TestNewDispatchRequest_CarriesTheTaskBudget(t *testing.T) {
+	sceau.Poser("secret-test")
+	t.Cleanup(func() { sceau.Poser("") })
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
@@ -3158,6 +3161,9 @@ func TestNewDispatchRequest_CarriesTheTaskBudget(t *testing.T) {
 
 			assert.Equal(t, "https://api.example.com/api/tasks.execute", req.URL.String())
 			assert.Equal(t, "task-1", req.Header.Get("X-Task-ID"))
+			// Veridian (fiche 113) : le dispatch est signé, la route n'est plus publique.
+			assert.True(t, sceau.VerifierTache(req.Header.Get(sceau.EnTeteTache), http.MethodPost, "/api/tasks.execute", []byte(`{}`), time.Now()),
+				"the dispatch must carry the scheduler signature")
 		})
 	}
 }
