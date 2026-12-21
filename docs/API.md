@@ -35,8 +35,8 @@ Chiffres : 291 routes `/api/*`, 308 commandes (195 client, 113 admin), 11 exempt
 | `agent:install-token` | /api/workspaces.createAgentInstallToken (POST, générique couverture totale, auth=owner) | `/api/workspaces.createAgentInstallToken` |
 | `api` | tape n'importe quelle route (auth auto) | — |
 | `appliquer` | espace as code : applique un fichier YAML ou JSON (listes, modèles, profils d'envoi), rejouable, ne crée que ce qui manque ; --a-blanc : le plan seul (fiche 111) | `/api/lists.create`<br>`/api/lists.get`<br>`/api/templates.create`<br>`/api/templates.list`<br>`/api/veridian/emailProfiles.create`<br>`/api/workspaces.get` |
-| `cron:run` | /api/cron (POST, générique couverture totale, auth=none) | `/api/cron` |
-| `cron:status` | /api/cron.status (GET, générique couverture totale, auth=none) | `/api/cron.status` |
+| `cron:run` | /api/cron (POST, générique couverture totale, auth=interne) | `/api/cron` |
+| `cron:status` | /api/cron.status (GET, générique couverture totale, auth=interne) | `/api/cron.status` |
 | `demo:reset` | /api/demo.reset (POST, générique couverture totale, auth=none) | `/api/demo.reset` |
 | `doctor` | self-test health + HMAC + cold-simulate | — |
 | `dry-run` | DRY-RUN cold : gates bloqueraient-ils ? ZÉRO mail (staging) | — |
@@ -97,7 +97,7 @@ Chiffres : 291 routes `/api/*`, 308 commandes (195 client, 113 admin), 11 exempt
 | `system:setup-test-smtp` | /api/setup.testSmtp (POST, générique couverture totale, auth=none) | `/api/setup.testSmtp` |
 | `tasks:create` | tasks.create (POST, générique couverture totale) | `/api/tasks.create` |
 | `tasks:delete` | tasks.delete (POST, générique couverture totale) | `/api/tasks.delete` |
-| `tasks:execute` | /api/tasks.execute (POST, générique couverture totale, auth=none) | `/api/tasks.execute` |
+| `tasks:execute` | /api/tasks.execute (POST, générique couverture totale, auth=interne) | `/api/tasks.execute` |
 | `tasks:reset` | tasks.reset (POST, générique couverture totale) | `/api/tasks.reset` |
 | `tasks:trigger` | tasks.trigger (POST, générique couverture totale) | `/api/tasks.trigger` |
 | `tenants:attach-member` | /api/tenants/{tenantId}/attach-member (POST, générique couverture totale, auth=hmac) | `/api/tenants/{tenantId}/attach-member` |

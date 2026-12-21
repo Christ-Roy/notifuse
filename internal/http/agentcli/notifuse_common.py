@@ -5339,9 +5339,11 @@ RAW_ROUTES = [
     ("system:setup-status", "GET", "/api/setup.status", "none", []),
     ("system:setup-initialize", "POST", "/api/setup.initialize", "none", []),
     ("system:setup-test-smtp", "POST", "/api/setup.testSmtp", "none", []),
-    ("cron:run", "POST", "/api/cron", "none", []),
-    ("cron:status", "GET", "/api/cron.status", "none", []),
-    ("tasks:execute", "POST", "/api/tasks.execute", "none", ["id"]),
+    # 22/12/2026 (fiche 113 de Mail) : routes du planificateur, scellées par le serveur (X-Veridian-Tache).
+    # Seul Notifuse les appelle ; de l'extérieur elles répondent 401. Pour agir sur une tâche : tasks:trigger, tasks:reset.
+    ("cron:run", "POST", "/api/cron", "interne", []),
+    ("cron:status", "GET", "/api/cron.status", "interne", []),
+    ("tasks:execute", "POST", "/api/tasks.execute", "interne", ["id"]),
 ]
 
 
@@ -5361,6 +5363,10 @@ def cmd_raw_generic(a):
         for kv in (getattr(a, "param", None) or []):
             k, _, v = kv.partition("=")
             params[k] = v
+    if a._auth == "interne":
+        die(f"{a._path} est une route interne du planificateur, scellée par le serveur (fiche 113) : "
+            f"seul Notifuse l'appelle, de l'extérieur elle répond 401. "
+            f"Pour agir sur une tâche : tasks:trigger ou tasks:reset (--workspace).", code=2)
     if a._auth == "hmac":
         # 19/10/2026 : les --param d'une route HMAC en GET étaient lus puis jetés
         # (users:by-email répondait « email is required »). Ils partent en query.

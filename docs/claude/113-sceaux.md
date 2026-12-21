@@ -24,6 +24,8 @@ Le jeton `/r/` de l'amont est chiffré en AES-GCM par une clé **écrite dans le
   <unix>.<hmac>`) méthode, route logique, horodatage et empreinte du corps. Fenêtre 5 min. La garde
   `internal/veridian/sceaux.Taches` refuse en 401 tout le reste. Aucun appelant externe (mesuré : ni all-cron, ni job
   Nomad, ni console, ni Hub) ; le planificateur interne appelle `ExecutePendingTasks` en direct.
+  La CLI les classe `auth=interne` (`cron:run`, `cron:status`, `tasks:execute`) : elle n'appelle pas, explique et
+  sort en 2 ; pour agir sur une tâche, `tasks:trigger` / `tasks:reset`. Test : `skills/notifuse-cli/tests/test_routes_internes.py`.
 - **Liens** : `GenerateEmailRedirectionEndpoint` ajoute `?s=<sceau>` au lien `/r/<jeton>` (et `&s=` au repli
   `/visit`). La garde `sceaux.Liens` (devant le mux, autour de `activite.WrapClicks`) sert un lien scellé ; refuse en
   403 un `/visit` sans `mid`/`wid` (l'amont n'en produit jamais) et toute destination non http(s).
