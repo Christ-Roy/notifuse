@@ -780,16 +780,13 @@ func TestWorkspaceRepository_Delete_Postgres(t *testing.T) {
 	safeID := strings.ReplaceAll(workspaceID, "-", "_")
 	dbName := fmt.Sprintf("%s_ws_%s", dbConfig.Prefix, safeID)
 
-	// Error from DeleteDatabase (revoke fails)
-	revokeQuery := fmt.Sprintf(`
-		REVOKE ALL PRIVILEGES ON DATABASE %s FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON DATABASE %s FROM %s;
-		REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM %s;
-		REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM %s;`,
-		dbName, dbName, dbConfig.User, dbConfig.User, dbConfig.User)
+	// Error from DeleteDatabase (drop fails)
+	revokeQuery := fmt.Sprintf("REVOKE CONNECT ON DATABASE %s FROM PUBLIC", dbName)
 	mock.ExpectExec(regexp.QuoteMeta(revokeQuery)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("pg_terminate_backend").
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(fmt.Sprintf("DROP DATABASE IF EXISTS %s", dbName)).
 		WillReturnError(fmt.Errorf("perm denied"))
 	err := repo.Delete(context.Background(), workspaceID)
 	require.Error(t, err)
@@ -797,11 +794,7 @@ func TestWorkspaceRepository_Delete_Postgres(t *testing.T) {
 	// Successful delete path
 	mock.ExpectExec(regexp.QuoteMeta(revokeQuery)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
-	terminateQuery := fmt.Sprintf(`
-		SELECT pg_terminate_backend(pid) 
-		FROM pg_stat_activity 
-		WHERE datname = '%s' 
-		AND pid <> pg_backend_pid()`, dbName)
+	terminateQuery := "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
 	mock.ExpectExec(regexp.QuoteMeta(terminateQuery)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(fmt.Sprintf("DROP DATABASE IF EXISTS %s", dbName)).

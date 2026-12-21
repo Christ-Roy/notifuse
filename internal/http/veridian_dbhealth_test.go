@@ -11,6 +11,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Notifuse/notifuse/pkg/logger"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -253,4 +254,28 @@ func TestDBHealthState_PanneQuiDureSeRejournalise(t *testing.T) {
 	dbHealth.mu.Unlock()
 	dbHealth.record(errors.New("e3"))
 	assert.Equal(t, []string{"db health: base injoignable", "db health: base toujours injoignable"}, cl.warns)
+}
+
+// 21/12/2026 : l'application avait perdu ses droits sur ses tables, toute l'API repondait 500 et /healthz restait vert.
+func TestReadSystemTable_DroitPerduRougeLenteurVerte(t *testing.T) {
+	cas := []struct {
+		nom   string
+		err   error
+		rouge bool
+	}{
+		{"droit retire", &pq.Error{Code: "42501", Message: "permission denied for table workspaces"}, true},
+		{"table absente", &pq.Error{Code: "42P01", Message: "relation does not exist"}, true},
+		{"aucun espace", sql.ErrNoRows, false},
+		{"lenteur ou verrou", context.DeadlineExceeded, false},
+	}
+	for _, c := range cas {
+		t.Run(c.nom, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+			mock.ExpectQuery(`SELECT 1 FROM workspaces LIMIT 1`).WillReturnError(c.err)
+			assert.Equal(t, c.rouge, readSystemTable(db) != nil)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

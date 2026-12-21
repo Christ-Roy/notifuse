@@ -87,3 +87,15 @@ Correctif : `pgdial` pose un garde de poignée de main (`handshakeGuard`) : si l
 Question de Robert (09/11, une table par client, extensions PostgreSQL ?). Mesuré : 25 espaces, 7,9 Go par nœud (la plus grosse : 1,5 Go), 200 connexions
 dont 80 pour Mail, une chaude par espace. Verdict : on garde une base par espace (isolement, restauration et suppression d'un seul client). Aucune
 extension ne règle la limite, qui est le nombre de connexions, pas le volume. Seuil : environ 70 espaces, remède : sondage adaptatif, pas de migration.
+
+## Droits de la base système retirés par une création ratée (21/12/2026, Mail en 500 de 15:31:14 à 15:35:41)
+
+`DeleteDatabase` (upstream) faisait `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM <rôle>` pour vider l'espace supprimé,
+mais ces ordres visent la base de la CONNEXION, donc `notifuse_system`. Déclencheur : un `provision` au nom de 22 caractères
+(`workspaces.id` = VARCHAR(20)), base créée, insertion refusée, « nettoyage » par `DeleteDatabase`. Invisible en
+superutilisateur, donc en test ; `/healthz` ne faisait qu'un ping et restait vert. Correctif upstream équivalent : #396.
+- `DeleteDatabase` passe par `veridianForceDropByDBName` : jamais de `REVOKE` sur des tables.
+- `provision` refuse en 400 un nom de plus de 20 caractères, avant de créer quoi que ce soit.
+- La sonde de fond lit `workspaces` : droit retiré (42501) ou table absente (42P01) = `/healthz` rouge après 45 s.
+- Réparer : `relacl` à `{}` dans `pg_class` = ce cas ; `GRANT ALL` sur les tables et séquences du rôle, sur le primaire.
+- Une preuve en prod ne crée pas d'espace jetable : elle se fait en staging, ou sur un espace existant.

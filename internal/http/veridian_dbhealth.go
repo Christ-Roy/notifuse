@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/pgdial"
+	"github.com/lib/pq"
 )
 
 const (
@@ -124,7 +126,25 @@ func checkSystemDB() error {
 	if db == nil {
 		return fmt.Errorf("connexion systeme absente")
 	}
-	return pingWithRecovery(db)
+	if err := pingWithRecovery(db); err != nil {
+		return err
+	}
+	return readSystemTable(db)
+}
+
+// readSystemTable lit une vraie table : un ping reussit meme quand l'application a perdu ses droits (21/12/2026 : toute
+// l'API en 500, /healthz vert). Seuls un droit manquant (42501) et une table absente (42P01) comptent ; une lenteur ou
+// un verrou passager reste l'affaire du ping et ne condamne pas l'instance.
+func readSystemTable(db *sql.DB) error {
+	ctx, cancel := context.WithTimeout(context.Background(), healthProbeTimeout)
+	defer cancel()
+	var one int
+	err := db.QueryRowContext(ctx, `SELECT 1 FROM workspaces LIMIT 1`).Scan(&one)
+	var pe *pq.Error
+	if errors.As(err, &pe) && (pe.Code == "42501" || pe.Code == "42P01") {
+		return fmt.Errorf("table workspaces illisible: %w", err)
+	}
+	return nil
 }
 
 // SetHealthDSN fournit le DSN de la base systeme pour la sonde dediee. Appele au cablage (veridian_wiring.go).

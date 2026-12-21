@@ -133,20 +133,17 @@ func TestWorkspaceRepository_DeleteDatabase(t *testing.T) {
 	dbName := fmt.Sprintf("%s_ws_%s", dbConfig.Prefix, safeID)
 
 	// First test: error case
-	revokeQuery := fmt.Sprintf(`
-		REVOKE ALL PRIVILEGES ON DATABASE %s FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON DATABASE %s FROM %s;
-		REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM %s;
-		REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM %s;`,
-		dbName, dbName, dbConfig.User, dbConfig.User, dbConfig.User)
+	revokeQuery := fmt.Sprintf("REVOKE CONNECT ON DATABASE %s FROM PUBLIC", dbName)
 	mock.ExpectExec(regexp.QuoteMeta(revokeQuery)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("pg_terminate_backend").
+		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(fmt.Sprintf("DROP DATABASE IF EXISTS %s", dbName)).
 		WillReturnError(errors.New("permission denied"))
 
 	err := repo.(*workspaceRepository).DeleteDatabase(context.Background(), workspaceID)
 	require.Error(t, err)
-	assert.Equal(t, "permission denied", err.Error())
+	assert.Contains(t, err.Error(), "permission denied")
 
 	// Test successful database drop with proper connection termination
 	// Expect revoke privileges
@@ -154,11 +151,7 @@ func TestWorkspaceRepository_DeleteDatabase(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	// Expect terminate connections
-	terminateQuery := fmt.Sprintf(`
-		SELECT pg_terminate_backend(pid) 
-		FROM pg_stat_activity 
-		WHERE datname = '%s' 
-		AND pid <> pg_backend_pid()`, dbName)
+	terminateQuery := "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
 	mock.ExpectExec(regexp.QuoteMeta(terminateQuery)).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
@@ -301,7 +294,7 @@ func TestWorkspaceRepository_DeleteDatabase_DropsWithForce(t *testing.T) {
 	dbConfig := &config.DatabaseConfig{User: "postgres", Prefix: "notifuse"}
 	repo := NewWorkspaceRepository(db, dbConfig, "secret-key", newMockConnectionManager(db))
 
-	mock.ExpectExec(`REVOKE ALL PRIVILEGES ON DATABASE`).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(`^REVOKE CONNECT ON DATABASE notifuse_ws_ws1 FROM PUBLIC$`).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`pg_terminate_backend`).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(`^DROP DATABASE IF EXISTS notifuse_ws_ws1 WITH \(FORCE\)$`).WillReturnResult(sqlmock.NewResult(0, 0))
 

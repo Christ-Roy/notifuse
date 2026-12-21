@@ -345,41 +345,10 @@ func (r *workspaceRepository) DeleteDatabase(ctx context.Context, workspaceID st
 		fmt.Printf("Warning: failed to close workspace connection: %v\n", err)
 	}
 
-	// First, revoke all privileges to prevent new connections
-	revokeQuery := fmt.Sprintf(`
-		REVOKE ALL PRIVILEGES ON DATABASE %s FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON DATABASE %s FROM %s;
-		REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM %s;
-		REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
-		REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM %s;`,
-		dbName, dbName, r.dbConfig.User, r.dbConfig.User, r.dbConfig.User)
-	if _, err := r.systemDB.ExecContext(ctx, revokeQuery); err != nil {
-		return err
-	}
-
-	// Then terminate all connections to the database
-	terminateQuery := fmt.Sprintf(`
-		SELECT pg_terminate_backend(pid) 
-		FROM pg_stat_activity 
-		WHERE datname = '%s' 
-		AND pid <> pg_backend_pid()`, dbName)
-	if _, err := r.systemDB.ExecContext(ctx, terminateQuery); err != nil {
-		return err
-	}
-
-	// Add a small delay to ensure connections are closed
-	time.Sleep(100 * time.Millisecond)
-
-	// Finally, drop the database
-	// === Veridian patch (07/11/2026, fiche 81) === WITH (FORCE) : le planificateur rouvre des connexions
-	// entre le terminate et le DROP, qui echouait alors ("being accessed") et laissait une base orpheline.
-	dropQuery := fmt.Sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE)", dbName)
-	if _, err := r.systemDB.ExecContext(ctx, dropQuery); err != nil {
-		return err
-	}
-
-	return nil
+	// === Veridian patch (07/11/2026 et 21/12/2026, fiche 81) === DROP ... WITH (FORCE), et plus aucun REVOKE sur les
+	// tables : « ON ALL TABLES IN SCHEMA public » vise la base de la CONNEXION, donc la base système. Le 21/12, une
+	// création d'espace ratée a ainsi retiré à l'application ses droits sur ses propres tables (Mail en 500 4 min 30).
+	return veridianForceDropByDBName(ctx, r.systemDB, dbName, nil)
 }
 
 func (r *workspaceRepository) AddUserToWorkspace(ctx context.Context, userWorkspace *domain.UserWorkspace) error {

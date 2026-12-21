@@ -272,6 +272,8 @@ func (h *VeridianHandler) RegisterRoutes(mux *http.ServeMux, hubSecret string) {
 	mux.HandleFunc("GET /api/version", h.handleVersion)
 }
 
+const maxTenantIDLen = 20
+
 func (h *VeridianHandler) handleProvision(w http.ResponseWriter, r *http.Request) {
 	var input domain.ProvisionInput
 	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
@@ -282,6 +284,12 @@ func (h *VeridianHandler) handleProvision(w http.ResponseWriter, r *http.Request
 		WriteJSONErrorCode(w, ErrCodeInvalidPayload, "tenant_id and owner_email are required", http.StatusBadRequest, map[string]interface{}{
 			"missing": missingFields(input.TenantID == "", "tenant_id", input.OwnerEmail == "", "owner_email"),
 		})
+		return
+	}
+
+	// workspaces.id est un VARCHAR(20) : refuser AVANT de créer la base, pas à l'insertion (incident du 21/12/2026, fiche 81).
+	if len(input.TenantID) > maxTenantIDLen {
+		WriteJSONErrorCode(w, ErrCodeInvalidPayload, fmt.Sprintf("tenant_id: %d characters maximum", maxTenantIDLen), http.StatusBadRequest, nil)
 		return
 	}
 

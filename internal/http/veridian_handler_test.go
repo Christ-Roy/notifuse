@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -238,6 +239,22 @@ func TestVeridianHandleProvision_MissingOwnerEmail(t *testing.T) {
 	rec := postJSON(t, h.handleProvision, "/api/tenants/provision",
 		`{"tenant_id":"ws-1","owner_hub_user_id":"6b3c1f4e-2a51-4c1e-9a77-0d9f2c5b1a01","plan":"free"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// 21/12/2026 : un nom de 22 caractères créait la base puis échouait à l'insertion. Refusé avant tout travail ; 20 passe.
+func TestVeridianHandleProvision_NomTropLongRefuseAvantLeService(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	svc := mocks.NewMockVeridianService(ctrl)
+	svc.EXPECT().Provision(gomock.Any(), gomock.Any()).Return(nil, service.ErrTenantSoftDeleted).Times(1) // le nom de 20 seulement
+	h := newHandlerWithService(svc)
+	corps := `{"tenant_id":"%s","owner_email":"a@b.c","owner_hub_user_id":"6b3c1f4e-2a51-4c1e-9a77-0d9f2c5b1a01","plan":"free"}`
+
+	rec := postJSON(t, h.handleProvision, "/api/tenants/provision", fmt.Sprintf(corps, strings.Repeat("a", 21)))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "20 characters maximum")
+	rec = postJSON(t, h.handleProvision, "/api/tenants/provision", fmt.Sprintf(corps, strings.Repeat("a", 20)))
+	assert.Equal(t, http.StatusConflict, rec.Code)
 }
 
 func TestVeridianHandleProvision_SoftDeletedReturns409(t *testing.T) {
