@@ -41,6 +41,14 @@ Gmail sont tenus par profil et affichés. Contrat : `veridian-hub/docs/CONTRAT-M
   adresse du domaine n'est reçue (550, pas d'attrape-tout). Rapprochement par Message-ID cité, sortie de séquence et
   classement (`104`) : inchangés.
 
+## Relier n'est pas prospecter (21/12/2026)
+
+Une boîte reliée, quel que soit le type, naît **hors de toute campagne**. L'ajouter à la rotation est un geste explicite
+(« Ajouter à la rotation », `emailProfiles.setUsage`). Avant, la liaison l'ajoutait d'office : le 21/12, le Gmail de
+travail de Robert a écrit à 5 prospects froids, alors que le dossier de vérification Google affirme des contacts
+consentants. Garde : `TestVeridianRelierUneBoiteNeLAjouteAAucuneCampagne`. Son Gmail (`robertbrunon`) est réservé au
+transactionnel et aux réponses, jamais commercial.
+
 ## Plafonds
 
 Un profil Gmail (Hub) est un profil Gmail (`VeridianIsGmailProfile`) : départ 30/jour (chauffe), maximum 450 gratuit,

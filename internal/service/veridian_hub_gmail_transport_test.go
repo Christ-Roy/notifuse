@@ -100,19 +100,6 @@ func TestVeridianDefaultReplyTo_ReponsesSurNotreDomaine(t *testing.T) {
 	assert.Equal(t, "", veridianDefaultReplyTo(domain.SendEmailProviderRequest{Provider: hubProvider(), IntegrationID: "a"}))
 }
 
-func TestVeridianJoinMarketingPool_RepartitionEntreBoites(t *testing.T) {
-	ws := &domain.Workspace{}
-	ws.Settings.MarketingEmailProviderID = "smtp-1"
-	veridianJoinMarketingPool(ws, "gmail-a")
-	veridianJoinMarketingPool(ws, "gmail-b")
-	veridianJoinMarketingPool(ws, "gmail-a")
-	assert.Equal(t, []string{"smtp-1", "gmail-a", "gmail-b"}, ws.Settings.VeridianMarketingEmailProviderIDs,
-		"le pool implicite est repris, chaque boîte une fois")
-	vide := &domain.Workspace{}
-	veridianJoinMarketingPool(vide, "gmail-a")
-	assert.Equal(t, []string{"gmail-a"}, vide.Settings.VeridianMarketingEmailProviderIDs)
-}
-
 // VER-297 : le Reply-To d'un envoi porte le jeton de CET envoi (UUID nu, préfixe d'espace retiré) ; le domaine de
 // réponse est celui du domaine (source unique), éteint = aucun Reply-To imposé.
 func TestVeridianDefaultReplyTo_JetonDeLEnvoi(t *testing.T) {

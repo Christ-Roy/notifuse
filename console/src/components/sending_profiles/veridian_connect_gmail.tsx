@@ -87,7 +87,7 @@ export function VeridianConnectGmailButton({ workspaceId, onConnected }: Props) 
     setBusy(true)
     try {
       await emailProfilesCreateService.create({ workspace_id: workspaceId, type: 'gmail_hub' })
-      message.success(t`Gmail connected: the profile is ready to send`)
+      message.success(t`Gmail connected. No campaign uses it until you add it to the rotation.`)
       onConnected()
       void relire()
     } catch (err) {

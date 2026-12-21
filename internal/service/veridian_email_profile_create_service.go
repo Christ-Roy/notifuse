@@ -265,8 +265,9 @@ func (s *veridianEmailProfileCreateService) createHubGmailProfiles(ctx context.C
 		if err := integration.Validate(s.secretKey); err != nil {
 			return nil, domain.NewValidationError(err.Error())
 		}
+		// Relier une boîte ne la met dans AUCUNE campagne (21/12 : le Gmail de travail de Robert, ajouté ici d'office à la
+		// rotation, a écrit à 5 prospects). La rotation est un geste explicite : emailProfiles.setUsage.
 		workspace.AddIntegration(integration)
-		veridianJoinMarketingPool(workspace, integration.ID)
 		result.IntegrationIDs = append(result.IntegrationIDs, integration.ID)
 		if len(result.IntegrationIDs) == 1 {
 			result.IntegrationID = integration.ID // le premier profil créé
@@ -359,20 +360,4 @@ func (s *veridianEmailProfileCreateService) DisconnectGmail(ctx context.Context,
 		return nil
 	}
 	return domain.NewValidationError("profil introuvable")
-}
-
-// veridianJoinMarketingPool met un Gmail relié dans le pool commercial (VER-297) : une campagne se répartit aussitôt
-// entre les boîtes reliées, chacune sous son plafond (départ 30/jour). Un pool implicite (le seul profil commercial
-// désigné) est repris tel quel avant l'ajout.
-func veridianJoinMarketingPool(ws *domain.Workspace, id string) {
-	ids := ws.Settings.VeridianMarketingEmailProviderIDs
-	if len(ids) == 0 && strings.TrimSpace(ws.Settings.MarketingEmailProviderID) != "" {
-		ids = []string{ws.Settings.MarketingEmailProviderID}
-	}
-	for _, x := range ids {
-		if x == id {
-			return
-		}
-	}
-	ws.Settings.VeridianMarketingEmailProviderIDs = append(append([]string{}, ids...), id)
 }

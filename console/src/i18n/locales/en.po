@@ -6470,8 +6470,8 @@ msgstr "Gmail address"
 #~ msgstr "Gmail app password"
 
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
-msgid "Gmail connected: the profile is ready to send"
-msgstr "Gmail connected: the profile is ready to send"
+msgid "Gmail connected. No campaign uses it until you add it to the rotation."
+msgstr "Gmail connected. No campaign uses it until you add it to the rotation."
 
 #: src/pages/SendingProfilesPage.tsx
 msgid "Gmail disconnected"

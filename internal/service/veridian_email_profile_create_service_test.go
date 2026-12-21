@@ -249,7 +249,7 @@ func TestVeridianCreateHubGmailProfiles(t *testing.T) {
 	req := domain.VeridianCreateEmailProfileRequest{WorkspaceID: "ws1", Type: domain.VeridianCreateProfileTypeGmailHub,
 		SenderEmail: "pirate@ailleurs.fr"}
 
-	t.Run("un profil par boîte reliée valide, comptes lus au Hub, pool commercial, une seule écriture", func(t *testing.T) {
+	t.Run("un profil par boîte reliée valide, comptes lus au Hub, hors campagne, une seule écriture", func(t *testing.T) {
 		svc, repo, auth := newHubCreateService(t, &fauxHubComptes{comptes: deux})
 		expectHubOwner(auth, repo, "hub-1")
 		ws := &domain.Workspace{ID: "ws1"}
@@ -270,7 +270,7 @@ func TestVeridianCreateHubGmailProfiles(t *testing.T) {
 		assert.Equal(t, "workspace", b.VeridianGmailAccountType)
 		assert.Equal(t, domain.VeridianGmailDefaultDailyCap, a.VeridianProfileDailyCap)
 		assert.Empty(t, a.SMTP.Password, "aucun secret dans un profil Hub")
-		assert.Equal(t, res.IntegrationIDs, saved.Settings.VeridianMarketingEmailProviderIDs, "une campagne se répartit entre les boîtes")
+		assert.Empty(t, saved.Settings.VeridianMarketingEmailProviderIDs, "relier une boîte ne l'ajoute à aucune campagne")
 	})
 
 	t.Run("rejeu : les boîtes déjà profilées ne sont pas dupliquées et rien n'est écrit", func(t *testing.T) {
@@ -314,6 +314,43 @@ func TestVeridianCreateHubGmailProfiles(t *testing.T) {
 		require.ErrorAs(t, err, &v)
 		assert.Contains(t, v.Message, "indisponible")
 	})
+}
+
+// 21/12 : relier le Gmail de travail de Robert l'ajoutait d'office à la rotation, et des prospects ont reçu ses campagnes.
+// Aucun type de liaison ne touche aux réglages d'envoi, que l'espace ait une rotation, un seul profil par défaut ou rien.
+func TestVeridianRelierUneBoiteNeLAjouteAAucuneCampagne(t *testing.T) {
+	smtp := gmailRequest()
+	smtp.Type, smtp.AppPassword, smtp.GmailAccountType = domain.VeridianCreateProfileTypeSMTPIMAP, "", ""
+	smtp.SMTP = &domain.VeridianCreateProfileSMTP{Host: "smtp.exemple.fr", Port: 465, UseTLS: true, Username: "a", Password: "pw"}
+	liaisons := map[string]domain.VeridianCreateEmailProfileRequest{
+		"gmail_hub":          {WorkspaceID: "ws1", Type: domain.VeridianCreateProfileTypeGmailHub},
+		"gmail_app_password": gmailRequest(),
+		"smtp_imap":          smtp,
+	}
+	reglages := map[string]domain.WorkspaceSettings{
+		"rotation existante": {VeridianMarketingEmailProviderIDs: []string{"nord", "relai"}, MarketingEmailProviderID: "nord"},
+		"profil par défaut":  {MarketingEmailProviderID: "nord"},
+		"espace neuf":        {},
+	}
+	for type_, req := range liaisons {
+		for cas, avant := range reglages {
+			t.Run(type_+", "+cas, func(t *testing.T) {
+				svc, repo, auth := newHubCreateService(t, &fauxHubComptes{comptes: []domain.VeridianHubGmailAccount{
+					{Email: "moi@veridian.site", Type: "workspace", AccountID: "acc1"}}})
+				expectHubOwner(auth, repo, "hub-1")
+				repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(&domain.Workspace{ID: "ws1", Settings: avant}, nil)
+				var saved *domain.Workspace
+				repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, w *domain.Workspace) error { saved = w; return nil })
+				res, err := svc.CreateEmailProfile(context.Background(), req)
+				require.NoError(t, err)
+				require.NotNil(t, saved.GetIntegrationByID(res.IntegrationID), "la boîte est bien reliée")
+				assert.Equal(t, avant.VeridianMarketingEmailProviderIDs, saved.Settings.VeridianMarketingEmailProviderIDs)
+				assert.Equal(t, avant.MarketingEmailProviderID, saved.Settings.MarketingEmailProviderID)
+				assert.Empty(t, saved.Settings.TransactionalEmailProviderID)
+				assert.NotEqual(t, domain.VeridianProfileUsageCommercial, saved.VeridianProfileUsageOf(res.IntegrationID))
+			})
+		}
+	}
 }
 
 func TestVeridianGmailAccountsEtDeconnexion(t *testing.T) {

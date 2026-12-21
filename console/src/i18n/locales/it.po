@@ -6470,7 +6470,7 @@ msgstr ""
 #~ msgstr ""
 
 #: src/components/sending_profiles/veridian_connect_gmail.tsx
-msgid "Gmail connected: the profile is ready to send"
+msgid "Gmail connected. No campaign uses it until you add it to the rotation."
 msgstr ""
 
 #: src/pages/SendingProfilesPage.tsx
