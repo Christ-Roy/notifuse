@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/pkg/crypto"
+	"github.com/Notifuse/notifuse/pkg/sceau"
 	"github.com/preslavrachev/gomjml/mjml"
 )
 
@@ -428,15 +429,17 @@ func GenerateEmailRedirectionEndpoint(workspaceID string, messageID string, apiE
 	plaintext := fmt.Sprintf("%s\n%s\n%d\n%s", messageID, workspaceID, sentTimestamp, destinationURL)
 	token, err := crypto.EncryptTrackingToken(plaintext)
 	if err == nil {
-		return fmt.Sprintf("%s/r/%s", apiEndpoint, token)
+		// Veridian (fiche 113) : sceau serveur du jeton, sans lui la redirection est refusée.
+		return veridianSceller(fmt.Sprintf("%s/r/%s", apiEndpoint, token), "?", sceau.SignerLien(token))
 	}
 
 	// Fallback to legacy query params
 	encodedMID := url.QueryEscape(messageID)
 	encodedWID := url.QueryEscape(workspaceID)
 	encodedURL := url.QueryEscape(destinationURL)
-	return fmt.Sprintf("%s/visit?mid=%s&wid=%s&ts=%d&url=%s",
-		apiEndpoint, encodedMID, encodedWID, sentTimestamp, encodedURL)
+	return veridianSceller(fmt.Sprintf("%s/visit?mid=%s&wid=%s&ts=%d&url=%s",
+		apiEndpoint, encodedMID, encodedWID, sentTimestamp, encodedURL), "&",
+		sceau.SignerLien(sceau.CanonVisit(messageID, workspaceID, fmt.Sprint(sentTimestamp), destinationURL)))
 }
 
 // GenerateHTMLOpenTrackingPixel generates the HTML for the open tracking pixel.

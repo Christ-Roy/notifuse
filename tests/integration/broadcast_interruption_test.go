@@ -46,6 +46,7 @@ func callWithClientTimeout(t *testing.T, method, url, body string, timeout time.
 	}
 	req, err := http.NewRequest(method, url, payload)
 	require.NoError(t, err)
+	testutil.SignerRequeteTache(req, []byte(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -220,7 +221,7 @@ func TestCron_ReturnsImmediately(t *testing.T) {
 	defer slowEnqueue(t, h, 200*time.Millisecond)()
 
 	start := time.Now()
-	resp, err := http.Get(h.suite.ServerManager.GetURL() + "/api/cron?max_tasks=10")
+	resp, err := testutil.GetSigne(h.suite.ServerManager.GetURL() + "/api/cron?max_tasks=10")
 	elapsed := time.Since(start)
 	require.NoError(t, err)
 	defer resp.Body.Close()

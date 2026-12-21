@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +27,13 @@ import (
 // postJSON issues a request without testify assertions, so it is safe to call
 // from a goroutine (require.FailNow outside the test goroutine is undefined).
 func postJSON(url, body string) (int, error) {
-	resp, err := http.Post(url, "application/json", strings.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	testutil.SignerRequeteTache(req, []byte(body))
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return 0, err
 	}
@@ -38,7 +45,7 @@ func postJSON(url, body string) (int, error) {
 // getCron triggers the cron endpoint and returns the status plus decoded body.
 func getCron(t *testing.T, h *phase2Harness) (int, map[string]interface{}) {
 	t.Helper()
-	resp, err := http.Get(h.suite.ServerManager.GetURL() + "/api/cron?max_tasks=10")
+	resp, err := testutil.GetSigne(h.suite.ServerManager.GetURL() + "/api/cron?max_tasks=10")
 	require.NoError(t, err)
 	defer resp.Body.Close()
 

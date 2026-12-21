@@ -31,3 +31,6 @@ test-results/
 
 # VER-265 : copie de monaco-editor/min/vs, posée par vite.config.ts à chaque build
 public/monaco/
+
+# Certificat de développement local (audit du 21/12/2026) : jamais versionné.
+certificates/

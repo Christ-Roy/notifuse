@@ -94,10 +94,16 @@ export default defineConfig({
   ],
   server: {
     host: 'notifusedev.com',
-    https: {
-      key: readFileSync(resolve(__dirname, 'certificates/key.pem')),
-      cert: readFileSync(resolve(__dirname, 'certificates/cert.pem'))
-    },
+    // Certificat de développement local, jamais versionné (audit du 21/12/2026) : présent, le serveur de dev sert en
+    // HTTPS ; absent (build, tests, CI), aucune lecture. Générer : mkcert -key-file certificates/key.pem -cert-file
+    // certificates/cert.pem notifusedev.com localhost
+    https:
+      existsSync(resolve(__dirname, 'certificates/key.pem')) && existsSync(resolve(__dirname, 'certificates/cert.pem'))
+        ? {
+            key: readFileSync(resolve(__dirname, 'certificates/key.pem')),
+            cert: readFileSync(resolve(__dirname, 'certificates/cert.pem'))
+          }
+        : undefined,
     proxy: {
       '/config.js': {
         target: 'https://localapi.notifuse.com:4000',

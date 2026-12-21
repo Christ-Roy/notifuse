@@ -104,6 +104,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `77` couverture CLI embarquée (route `/api/*` = commande, MANIFEST), distribution
 - `111` **CLI, API et doc alignées** : garde (méthodes, fuite, MCP), `docs/API.md` généré, `appliquer`
 - `44` rate-limit global de l'API (OWASP API4:2023)
+- `113` **sceaux serveur** : planificateur signé (`tasks.execute`, `cron`), liens de suivi scellés, tolérance des anciens
 - `96` CSP de la console (`VERIDIAN_CSP_MODE`, rapports `csp_violation`)
 - `109` **connexion par le Hub, OIDC** (client `huboidc`, bouton unique, `prompt=none`, back-channel)
 - `99` **Mon IA, « Connecter Claude »** : seul point d'entrée IA, `data-mon-ia`

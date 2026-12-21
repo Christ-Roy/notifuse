@@ -66,7 +66,7 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 			workspaceID,
 		)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 
 		// Configure client to not follow redirects to check the redirect response
@@ -86,7 +86,7 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 		assert.Equal(t, redirectURL, location)
 	})
 
-	t.Run("redirect without tracking parameters", func(t *testing.T) {
+	t.Run("redirect without tracking parameters is refused", func(t *testing.T) {
 		redirectURL := "https://example.com/notrack"
 
 		visitURL := fmt.Sprintf("%s/visit?url=%s",
@@ -94,7 +94,7 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 			url.QueryEscape(redirectURL),
 		)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 
 		// Configure client to not follow redirects
@@ -106,17 +106,15 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should still redirect even without tracking parameters
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		// Veridian (fiche 113) : sans mid ni wid, aucun lien de Mail, c'était une redirection ouverte : refusée.
+		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+		assert.Empty(t, resp.Header.Get("Location"))
 	})
 
 	t.Run("missing redirect URL", func(t *testing.T) {
 		visitURL := fmt.Sprintf("%s/visit?mid=msg-123&wid=ws-123", baseURL)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 
 		resp, err := client.Do(req)
@@ -131,7 +129,7 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 		assert.Contains(t, string(body), "Missing redirect URL")
 	})
 
-	t.Run("partial tracking parameters", func(t *testing.T) {
+	t.Run("partial tracking parameters are refused", func(t *testing.T) {
 		redirectURL := "https://example.com/partial"
 
 		// Test with only message ID
@@ -140,7 +138,7 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 			url.QueryEscape(redirectURL),
 		)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 
 		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -151,11 +149,9 @@ func testEmailHandlerClickRedirection(t *testing.T, suite *testutil.IntegrationT
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 
-		// Should redirect even with partial parameters
-		assert.Equal(t, http.StatusSeeOther, resp.StatusCode)
-
-		location := resp.Header.Get("Location")
-		assert.Equal(t, redirectURL, location)
+		// Veridian (fiche 113) : sans wid, le lien ne peut être ni scellé ni rattaché à un message : refusé.
+		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+		assert.Empty(t, resp.Header.Get("Location"))
 	})
 }
 
@@ -443,7 +439,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 			timestamp,
 		)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 
 		// Set a known bot user-agent
@@ -478,7 +474,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 			timestamp,
 		)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 
 		// Use a normal browser user-agent (not a bot)
@@ -509,7 +505,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 			timestamp,
 		)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 
 		// Use a normal browser user-agent
@@ -539,7 +535,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 			timestamp,
 		)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 
 		// Don't set User-Agent header (will be empty)
@@ -576,7 +572,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 					timestamp,
 				)
 
-				req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+				req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 				require.NoError(t, err)
 				req.Header.Set("User-Agent", ua)
 
@@ -605,7 +601,7 @@ func testBotDetectionClickTracking(t *testing.T, suite *testutil.IntegrationTest
 			workspaceID,
 		)
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 		req.Header.Set("User-Agent", "Mozilla/5.0 Chrome/120.0.0.0")
 
@@ -861,7 +857,7 @@ func TestEmailHandler_EncryptedTracking(t *testing.T) {
 		require.NoError(t, err)
 
 		clickURL := fmt.Sprintf("%s/r/%s", baseURL, token)
-		req, err := http.NewRequest(http.MethodGet, clickURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(clickURL), nil)
 		require.NoError(t, err)
 		req.Header.Set("User-Agent", "Mozilla/5.0 Chrome/120.0.0.0")
 
@@ -927,7 +923,7 @@ func TestEmailHandler_EncryptedTracking(t *testing.T) {
 		visitURL := fmt.Sprintf("%s/visit?url=%s&mid=legacy-msg&wid=legacy-ws&ts=1000000000",
 			baseURL, url.QueryEscape(redirectURL))
 
-		req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+		req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 		require.NoError(t, err)
 		req.Header.Set("User-Agent", "Mozilla/5.0 Chrome/120.0.0.0")
 
@@ -1055,7 +1051,7 @@ func TestEmailHandler_ConcurrentRequests(t *testing.T) {
 					workspaceID,
 				)
 
-				req, err := http.NewRequest(http.MethodGet, visitURL, nil)
+				req, err := http.NewRequest(http.MethodGet, testutil.SignerVisit(visitURL), nil)
 				if err != nil {
 					results <- err
 					return

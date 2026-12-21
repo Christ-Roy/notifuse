@@ -214,6 +214,9 @@ func (c *APIClient) request(method, endpoint string, body interface{}, params ..
 		req.URL.RawQuery = q.Encode()
 	}
 
+	// Routes du planificateur (fiche 113) : signées comme le planificateur de Mail les signe.
+	veridianSignerTache(req, body)
+
 	// Make request
 	return c.client.Do(req)
 }

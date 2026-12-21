@@ -108,6 +108,7 @@ func (s *TaskService) newDispatchRequest(ctx context.Context, t *domain.Task, bo
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Task-ID", t.ID) // Add task ID for tracing
+	veridianSignerDispatch(req, body)
 
 	return req, cancel, nil
 }

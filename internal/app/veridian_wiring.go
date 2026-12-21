@@ -33,12 +33,14 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 	"github.com/Notifuse/notifuse/internal/veridian/relaycert"
 	"github.com/Notifuse/notifuse/internal/veridian/relaysettings"
+	"github.com/Notifuse/notifuse/internal/veridian/sceaux"
 	"github.com/Notifuse/notifuse/internal/veridian/smtprelay"
 	"github.com/Notifuse/notifuse/internal/veridian/standing"
 	veridiantrial "github.com/Notifuse/notifuse/internal/veridian/trial"
 	"github.com/Notifuse/notifuse/pkg/hub_discovery"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/ratelimiter"
+	"github.com/Notifuse/notifuse/pkg/sceau"
 	"github.com/Notifuse/notifuse/pkg/smtp_bridge"
 )
 
@@ -53,6 +55,8 @@ import (
 
 // WireVeridian câble toutes les capacités Veridian sur l'application initialisée.
 func WireVeridian(a *App) error {
+	// Clés des sceaux (liens de suivi, appels du planificateur), dérivées du secret de l'instance (fiche 113).
+	sceau.Poser(a.config.Security.SecretKey)
 	if err := a.veridianInitHandlers(); err != nil {
 		return err
 	}
@@ -1133,6 +1137,22 @@ func (a *App) veridianWrapHandler(handler http.Handler) http.Handler {
 	// Activité Mail vers le Hub (§5.25, fiche 98) : l'HÔTE du lien d'un clic suivi (/r/, /visit), jamais l'URL, posé sur l'événement
 	// message.clicked de la file après la redirection de l'upstream. Transparent tant que la capacité « activite » n'a rien câblé.
 	handler = activite.WrapClicks(handler)
+
+	// Sceaux (audit du 21/12/2026, fiche 113) : une redirection de suivi n'est servie que scellée par Mail (ou tolérée si le
+	// message existe et que son modèle porte l'hôte) ; les routes du planificateur exigent sa signature serveur.
+	handler = sceaux.Liens(handler, sceaux.AncienSQL(func(ctx context.Context, wid string) (*sql.DB, error) {
+		if _, err := a.workspaceRepo.GetByID(ctx, wid); err != nil {
+			return nil, err
+		}
+		return a.workspaceRepo.GetConnection(ctx, wid)
+	}), func(ctx context.Context, wid string) []string {
+		propres := []string{sceaux.HoteHTTP(a.config.APIEndpoint)}
+		if ws, err := a.workspaceRepo.GetByID(ctx, wid); err == nil && ws != nil && ws.Settings.CustomEndpointURL != nil {
+			propres = append(propres, sceaux.HoteHTTP(*ws.Settings.CustomEndpointURL))
+		}
+		return propres
+	}, func(msg string, champs map[string]interface{}) { a.logger.WithFields(champs).Warn(msg) })
+	handler = sceaux.Taches(handler)
 
 	// === Freeze member per-user (CONTRAT-HUB §5.21, 2026-05-25) ===
 	// Wrappe le handler GLOBAL : si user frozen sur le workspace courant,
