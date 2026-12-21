@@ -12,17 +12,12 @@ const require = createRequire(path.join(process.env.NODE_PATH || '/tmp/node_modu
 const { chromium } = require('playwright-core')
 
 const BASE = 'https://notifuse.app.veridian.site/console/workspace/' + (process.env.DEMO_WS || 'veridiandemo')
-const TAG = process.env.DEMO_TAG || 'a'
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-'))
-const CHURN = path.join(OUT, 'churned-b2b-customers.csv')
-const LEADS = path.join(OUT, 'contact-form-leads.csv')
-fs.writeFileSync(CHURN, 'email,first_name,last_name,job_title\n' +
-  `r.brunon+churn1${TAG}@veridian.site,Alice,Martin,Operations Manager\n` +
-  `r.brunon+churn2${TAG}@veridian.site,Bruno,Lefevre,CEO\n` +
-  `r.brunon+churn3${TAG}@veridian.site,Chloe,Bernard,Marketing Lead\n` +
-  `r.brunon+churn4${TAG}@veridian.site,David,Moreau,Purchasing Manager\n`)
-fs.writeFileSync(LEADS, 'email,first_name,last_name,job_title\n' +
-  `r.brunon+formlead${TAG}@veridian.site,Claire,Dubois,Office Manager\n`)
+// v5 : les fichiers importés sont ceux que la vidéo ouvre dans le tableur (tableur.sh), au bit près.
+const DATA = path.join(path.dirname(new URL(import.meta.url).pathname), 'data')
+const CHURN = path.join(DATA, 'churned-b2b-customers.csv')
+const LEADS = path.join(DATA, 'contact-form-leads.csv')
+const LEAD = 'r.brunon+claire.dubois@veridian.site'
 const shots = []
 const pause = (s) => new Promise((r) => setTimeout(r, s * 1000))
 
@@ -54,10 +49,13 @@ const ATTENDU = { '/lists': 'Churned B2B customers', '/automations': 'Contact fo
 // 20/12 (Robert : « y a que des chargements ») : page.goto rechargeait l'application à chaque étape. On clique dans
 // le menu (navigation sans rechargement) et on attend le contenu réel avant de filmer la suite.
 async function aller(page, route, attente = 0.4) {
+  await cacher(page) // jamais le bandeau de l'étape précédente sur la page suivante
   await page.locator('aside, .ant-layout-sider').first().getByText(MENU[route], { exact: true }).first().click()
   await page.getByText(ATTENDU[route]).first().waitFor({ timeout: 30000 })
   await page.waitForLoadState('networkidle').catch(() => {}); await pause(attente)
 }
+
+const cacher = (page) => page.evaluate(() => { const b = document.getElementById('demo-legende'); if (b) b.style.display = 'none' })
 
 // Bandeau d'étape incrusté dans la page (Robert : « on comprend pas grand chose »).
 async function legende(page, texte) {
@@ -65,11 +63,11 @@ async function legende(page, texte) {
     let b = document.getElementById('demo-legende')
     if (!b) {
       b = document.createElement('div'); b.id = 'demo-legende'
-      b.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:99999;background:#1f1147;' +
-        'color:#fff;font:600 26px/1.35 Inter,Arial,sans-serif;padding:16px 28px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:1500px;text-align:center'
+      b.style.cssText = 'position:fixed;left:745px;bottom:28px;transform:translateX(-50%);z-index:99999;background:#1f1147;' +
+        'color:#fff;font:600 26px/1.35 Inter,Arial,sans-serif;padding:16px 28px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);width:max-content;max-width:900px;text-align:center'
       document.body.appendChild(b)
     }
-    b.textContent = texte
+    b.textContent = texte; b.style.display = 'block'
   }, texte)
   await pause(3)
 }
@@ -81,12 +79,15 @@ async function importer(page, fichier, liste) {
   const tete = page.locator('.ant-card-head').filter({ hasText: liste }).first()
   await tete.scrollIntoViewIfNeeded(); await pause(1.5)
   await tete.locator('button:has(.anticon-upload)').first().click(); await pause(1.5)
-  await page.locator('.ant-drawer-open input[type=file]').last().setInputFiles(fichier); await pause(3)
+  await page.locator('.ant-drawer-open input[type=file]').last().setInputFiles(fichier); await pause(2.5)
   await snap(page, 'import-pret')
+  // Les colonnes de consentement sont en bas du mappage : on les montre.
+  await page.locator('.ant-drawer-open .ant-drawer-body').last().evaluate((e) => e.scrollTo({ top: e.scrollHeight, behavior: 'smooth' }))
+  await pause(3.5); await snap(page, 'import-consentement')
   await page.getByRole('button', { name: 'Start Upload' }).click()
-  await page.getByText('Upload Complete').waitFor({ timeout: 60000 }); await pause(2.5)
+  await page.getByText('Upload Complete').waitFor({ timeout: 60000 }); await pause(3)
   await snap(page, 'import-fini')
-  await page.getByRole('button', { name: 'Close' }).last().click(); await pause(1)
+  await page.getByRole('button', { name: 'Close' }).last().click(); await pause(1.2)
 }
 
 const br = await chromium.launch({ executablePath: chromeBin(), args: ['--lang=en-US'] })
@@ -119,23 +120,26 @@ const v = await rec.newPage()
 try {
   await v.goto(BASE + '/lists'); await v.getByText('Churned B2B customers').first().waitFor({ timeout: 60000 })
   await v.waitForLoadState('networkidle').catch(() => {}); await pause(1)
-  if (process.env.DEMO_OUT) fs.writeFileSync(path.join(process.env.DEMO_OUT, 'debut.txt'), String((Date.now() - t0) / 1000))
-  await legende(v, 'Step 2/6 · Import an opt-in list: churned B2B customers who agreed to hear from us')
+  if (process.env.DEMO_OUT) console.log(`REPERES debut=${(Date.now() - t0) / 1000}`)
+  await legende(v, 'Step 3/7 · Import the first file into its list: 4 rows, 4 contacts, with their opt-in proof')
   await importer(v, CHURN, 'Churned B2B customers')
   await aller(v, '/automations')
-  await legende(v, 'Step 3/6 · Live automation: every new contact-form lead gets a thank-you email from the connected Gmail')
-  await snap(v, 'automations')
+  await legende(v, 'Step 4/7 · The automation: each new contact-form lead receives a thank-you email')
+  const carte = v.locator('.ant-card').filter({ hasText: 'Contact form follow-up (Gmail)' }).first()
+  await carte.getByRole('button', { name: 'Activate', exact: true }).click(); await pause(1.5)
+  await v.getByRole('button', { name: 'Yes, activate' }).click()
+  await carte.getByText('Live', { exact: true }).waitFor({ timeout: 20000 })
+  await legende(v, 'Step 4/7 · The automation is live')
+  await snap(v, 'automation-active')
   await aller(v, '/lists')
-  await legende(v, 'Step 4/6 · Import a new contact-form lead (test address)')
+  await legende(v, 'Step 5/7 · Import the contact-form lead: 1 row, 1 contact')
   await importer(v, LEADS, 'Contact form leads')
   await aller(v, '/automations')
-  await legende(v, 'Step 4/6 · The lead is enrolled in the automation (Enrolled: 1)')
+  await legende(v, 'Step 5/7 · The lead is enrolled in the automation (Enrolled: 1)')
   await snap(v, 'automation-inscrit')
-  // v4 : l'envoi réel de l'automation par le Gmail connecté, lu dans le journal d'envoi. L'attente est notée
-  // (coupes.txt) et coupée au montage.
   const attente0 = (Date.now() - t0) / 1000
   let vu = false
-  await aller(v, '/logs', 0.5)
+  await cacher(v); await aller(v, '/logs', 0.5)
   for (let k = 0; k < 100 && !vu; k++) {
     // Re-cliquer le menu ne recharge pas la liste (20/12 : l'envoi reçu n'apparaissait jamais) : bouton d'actualisation.
     // Aller-retour par le menu : la page du journal est remontée, la liste relue (20/12 : le bouton d'actualisation
@@ -146,14 +150,14 @@ try {
       await v.locator('aside, .ant-layout-sider').first().getByText('Sending log', { exact: true }).first().click({ timeout: 5000 }).catch(() => {})
     }
     await pause(2)
-    vu = await v.getByText(`r.brunon+formlead${TAG}@veridian.site`).first().isVisible().catch(() => false)
+    vu = await v.getByText(LEAD).first().isVisible().catch(() => false)
     if (!vu) await pause(5)
   }
   const attente1 = (Date.now() - t0) / 1000
-  if (process.env.DEMO_OUT && attente1 - attente0 > 6) fs.writeFileSync(path.join(process.env.DEMO_OUT, 'coupe.txt'), `${attente0 + 2} ${attente1 - 1}`)
+  console.log(`REPERES attente0=${attente0} attente1=${attente1}`)
   if (!vu) throw new Error('envoi de l\'automation absent du journal après 5 min')
-  await legende(v, 'Step 5/6 · The automation sent the email from the connected Gmail (Gmail API, users.messages.send)')
-  await pause(3); await snap(v, 'journal-envoye')
+  await legende(v, 'Step 6/7 · A few minutes later: the email is sent from the connected Gmail (Gmail API, users.messages.send)')
+  await pause(3.5); await snap(v, 'journal-envoye'); console.log('PRISE COMPLETE')
 } catch (e) {
   console.log('ETAPE EN ECHEC :', String(e).slice(0, 400))
   try { await snap(v, 'echec') } catch {}

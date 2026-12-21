@@ -1,0 +1,5 @@
+email,first_name,last_name,company,opt_in,consent_date,consent_source
+r.brunon+alice.martin@veridian.site,Alice,Martin,Test Company A,yes,2026-03-12,"customer account, marketing emails accepted"
+r.brunon+bruno.lefevre@veridian.site,Bruno,Lefevre,Test Company B,yes,2026-04-02,"customer account, marketing emails accepted"
+r.brunon+chloe.bernard@veridian.site,Chloe,Bernard,Test Company C,yes,2026-05-19,"customer account, marketing emails accepted"
+r.brunon+david.moreau@veridian.site,David,Moreau,Test Company D,yes,2026-06-23,"customer account, marketing emails accepted"
