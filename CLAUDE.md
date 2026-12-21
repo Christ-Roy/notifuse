@@ -66,7 +66,8 @@ brique = une fiche + une ligne d'index.
 14. **Connexions PostgreSQL : `DB_MAX_CONNECTIONS=80` pour `max_connections=200` de pg-saas.** Une connexion
     par workspace en permanence (~25) ; pool durci `pkg/pgdial`. Incident 14/11 → `81`
 15. **Base : pg-saas depuis le 09/11/2026** (`172.26.64.1:15432`, rôle `notifuse`). Chaque base workspace est
-    fermée à PUBLIC dès sa création (testé). → `81`
+    fermée à PUBLIC dès sa création (testé). Panne du 21/12 : une création d'espace
+    ratée retirait à l'appli ses droits sur la base système ; aucun `REVOKE` sur des tables, nom de 20 caractères max. → `81`
 16. **Toute chaîne neuve de la console** : `lingui extract` (catalogues `.po` à jour) ET un `msgstr` français non
     vide, sinon la CI refuse (`Console build`, puis 3 tests de complétude). Lancer par `lourd`, jamais sur app-01. → `83`
 17. **Un appelant = un jeton en cache, jamais un provision par appel** (JWT propriétaire en cache disque 0600,

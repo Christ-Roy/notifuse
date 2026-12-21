@@ -44,10 +44,11 @@ Gmail sont tenus par profil et affichés. Contrat : `veridian-hub/docs/CONTRAT-M
 ## Relier n'est pas prospecter (21/12/2026)
 
 Une boîte reliée, quel que soit le type, naît **hors de toute campagne**. L'ajouter à la rotation est un geste explicite
-(« Ajouter à la rotation », `emailProfiles.setUsage`). Avant, la liaison l'ajoutait d'office : le 21/12, le Gmail de
-travail de Robert a écrit à 5 prospects froids, alors que le dossier de vérification Google affirme des contacts
-consentants. Garde : `TestVeridianRelierUneBoiteNeLAjouteAAucuneCampagne`. Son Gmail (`robertbrunon`) est réservé au
-transactionnel et aux réponses, jamais commercial.
+(« Ajouter à la rotation », `emailProfiles.setUsage`), libre pour tout utilisateur. Avant, la liaison l'ajoutait d'office :
+le 21/12, le Gmail de travail de Robert a écrit à 5 prospects froids sans qu'il l'ait demandé. Garde :
+`TestVeridianRelierUneBoiteNeLAjouteAAucuneCampagne`.
+**Aucune restriction propre à Gmail** (Robert, 21/12 : « ne fait rien imposer du tout on est comme lemlist c'est tout ») : ni
+règle opt-in, ni refus, ni option grisée. Un Gmail s'emploie comme n'importe quel profil.
 
 ## Plafonds
 

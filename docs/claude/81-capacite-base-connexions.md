@@ -98,4 +98,5 @@ superutilisateur, donc en test ; `/healthz` ne faisait qu'un ping et restait ver
 - `provision` refuse en 400 un nom de plus de 20 caractères, avant de créer quoi que ce soit.
 - La sonde de fond lit `workspaces` : droit retiré (42501) ou table absente (42P01) = `/healthz` rouge après 45 s.
 - Réparer : `relacl` à `{}` dans `pg_class` = ce cas ; `GRANT ALL` sur les tables et séquences du rôle, sur le primaire.
-- Une preuve en prod ne crée pas d'espace jetable : elle se fait en staging, ou sur un espace existant.
+- Prouvé en prod le 21/12 à 16:12 : espace jetable créé puis supprimé, tables système relues à chaque étape. Le retirer par
+  `notifuse-admin wipe --ids <nom>` (l'espace nommé seulement).
