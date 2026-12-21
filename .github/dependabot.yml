@@ -16,6 +16,11 @@ updates:
         update-types: [minor, patch]
       majeures:
         update-types: [major]
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
   - package-ecosystem: npm
     directory: /notification_center
     schedule: { interval: weekly, day: wednesday, time: "03:25", timezone: Europe/Paris }
@@ -29,6 +34,11 @@ updates:
         update-types: [minor, patch]
       majeures:
         update-types: [major]
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
   - package-ecosystem: npm
     directory: /tests/e2e-veridian
     schedule: { interval: weekly, day: wednesday, time: "03:25", timezone: Europe/Paris }
@@ -42,6 +52,11 @@ updates:
         update-types: [minor, patch]
       majeures:
         update-types: [major]
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
   - package-ecosystem: docker
     directories: [/]
     schedule: { interval: weekly, day: wednesday, time: "03:25", timezone: Europe/Paris }
@@ -50,6 +65,8 @@ updates:
         update-types: [minor, patch]
       images-majeures:
         update-types: [major]
+    cooldown:
+      default-days: 7
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: wednesday, time: "03:25", timezone: Europe/Paris }
@@ -58,3 +75,5 @@ updates:
         update-types: [minor, patch]
       actions-majeures:
         update-types: [major]
+    cooldown:
+      default-days: 7
