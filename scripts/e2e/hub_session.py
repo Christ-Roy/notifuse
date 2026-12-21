@@ -126,12 +126,31 @@ class CompteTest:
         c = cls(hub, email, secret or _secret_admin())
         atexit.register(c.supprimer, True)  # filet : jamais de compte de test oublié, même sur une sortie anticipée
         try:
+            c._reveiller_hub()
             c._ouvrir_compte()
             c._connecter_hub(saboter)
         except BaseException:
             c.supprimer(silencieux=True)
             raise
         return c
+
+    def _reveiller_hub(self, attendre=time.sleep, essais=36):
+        """Le staging du Hub dort (Sablier) et, pendant son réveil, redirige toute requête vers elle-même (302/307). Run
+        50814995533 (21/12) : « users/create (HTTP 307) ». On attend un vrai 200 de /api/health, sans suivre, 3 min au plus."""
+        sans, vu = urllib.request.build_opener(_SansRedirection), ""
+        for essai in range(essais):
+            try:
+                with sans.open(urllib.request.Request(f"{self.hub}/api/health", headers={"User-Agent": UA}), timeout=15) as r:
+                    if r.status == 200:
+                        return
+                    vu = f"HTTP {r.status}"
+            except urllib.error.HTTPError as e:
+                vu = f"HTTP {e.code}"
+            except (urllib.error.URLError, OSError) as e:
+                vu = f"injoignable : {str(e)[:100]}"
+            if essai < essais - 1:
+                attendre(5)
+        raise NonAbouti("(a) réveil du Hub de staging", f"{vu} après {essais} essais")
 
     def _admin(self, etape, methode, route, corps):
         return _json(etape, _http(urllib.request.build_opener(), etape, methode, f"{self.hub}/api/admin/{route}", corps=corps,

@@ -85,6 +85,8 @@ class FauxHub(Base):
         self.rendre(200, {"ok": True})
 
     def do_GET(self):
+        if self.path == "/api/health":
+            return self.rendre(200, {"status": "ok"})
         if self.path == "/api/auth/csrf":
             return self.rendre(200, {"csrfToken": "csrf-1"} if Faux.csrf else {})
         if self.path.startswith("/authorize"):
@@ -168,6 +170,28 @@ class Cas(unittest.TestCase):
 
     def lancer(self):
         return hs.CompteTest.creer("proprio", hub=self.hub, secret=SECRET)
+
+    def test_attend_le_reveil_du_hub(self):
+        # Run 50814995533 (21/12) : le Hub endormi se redirige vers lui-même ; on attend un vrai 200 avant tout appel.
+        class Reveil(BaseHTTPRequestHandler):
+            n = 0
+            def log_message(self, *a): pass
+            def do_GET(self):
+                Reveil.n += 1
+                self.send_response(200 if Reveil.n > 2 else 307)
+                self.send_header("Location", self.path)
+                self.end_headers()
+        srv, url = serveur(Reveil)
+        try:
+            c, pauses = hs.CompteTest(url, "e2e-sso-x@veridian.site", SECRET), []
+            c._reveiller_hub(attendre=pauses.append)
+            self.assertEqual((Reveil.n, pauses), (3, [5, 5]), "deux 307 de réveil, puis 200")
+            Reveil.n = -100  # toujours endormi : non abouti, jamais un faux vert
+            with self.assertRaises(hs.NonAbouti):
+                c._reveiller_hub(attendre=lambda _: None, essais=4)
+            self.assertEqual(Reveil.n, -96)
+        finally:
+            srv.shutdown()
 
     def test_provision_attend_le_reveil_du_staging(self):
         # Run 50554068424 (20/12) : le staging endormi répondait 307 ; la provision doit réessayer, pas abandonner.
