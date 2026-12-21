@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Notifuse/notifuse/internal/veridian/testpg"
+	_ "github.com/lib/pq"
 )
 
 // La tolérance des liens déjà envoyés, jouée dans un vrai PostgreSQL : le motif borné en POSIX ARE, la jointure sur
