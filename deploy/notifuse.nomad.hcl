@@ -357,7 +357,10 @@ DB_PORT=15432
 DB_USER=notifuse
 DB_PREFIX=notifuse
 DB_NAME=notifuse_system
-DB_SSLMODE=disable
+# 22/12/2026 (CASA Config 4, nomad-veridian fiche 58) : TLS verifie vers pg-saas. lib/pq lit PGSSLROOTCERT dans
+# l'environnement (le DSN de Notifuse ne porte que sslmode) ; l'hote 172.26.64.1 est dans les SAN du certificat serveur.
+DB_SSLMODE=verify-full
+PGSSLROOTCERT=/secrets/pg-saas-ac.crt
 # Plafond TOTAL de l appli (systeme + tous les workspaces) : pg-saas sert 5 apps, max_connections=200 depuis le 09/11 (budget : Notifuse 80, Twenty 24-40, Hub 10, Prospection 8, CMS 5, plateforme ~15) ;
 # Notifuse en tenait 25 au repos et PostgreSQL refusait des connexions (53300, 09/11). Connexions inactives
 # fermees apres 15 s (le planificateur repasse toutes les 20 s : une connexion chaude par workspace n'a pas de sens).
@@ -416,6 +419,15 @@ SMTP_FROM_EMAIL={{ .SMTP_ADMIN_EMAIL }}
 SMTP_FROM_NAME={{ .SMTP_SENDER_NAME }}
 {{ end }}
 EOH
+      }
+      # Certificat de l'AC interne de pg-saas (aucun secret), pki/pg-saas-ac-publique (politique notifuse-lit-ac-pg-saas).
+      template {
+        data        = <<EOH
+{{ with nomadVar "pki/pg-saas-ac-publique" }}{{ .ca_crt }}{{ end }}
+EOH
+        destination = "secrets/pg-saas-ac.crt"
+        perms       = "644"
+        change_mode = "restart"
       }
       resources {
         cpu        = 400
