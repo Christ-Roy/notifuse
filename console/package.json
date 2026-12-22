@@ -75,7 +75,7 @@
     "hast-util-to-html": "^9.0.5",
     "highlight.js": "^11.10.0",
     "html2canvas": "^1.4.1",
-    "htmlparser2": "10.1.0",
+    "htmlparser2": "12.0.0",
     "is-hotkey": "^0.2.0",
     "liquidjs": "^10.27.1",
     "lodash": "^4.18.0",
@@ -126,7 +126,9 @@
     "@tanstack/history": "1.161.6",
     "@lingui/cli": {
       "glob": "^14.0.9"
-    }
+    },
+    "domutils": "^4.1.2",
+    "htmlparser2": "$htmlparser2"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
