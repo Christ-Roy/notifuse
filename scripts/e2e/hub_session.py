@@ -20,12 +20,15 @@ Le compte de Mail doit exister (espace provisionné avec owner_hub_user_id = com
     finally:
         c.supprimer()                         # (e)
 
-Secret admin du Hub : variable ADMIN_SECRET_STAGING (ou HUB_ADMIN_SECRET_STAGING), sinon ~/credentials/.all-creds.env. Jamais affiché.
+Admin du Hub : jeton de service Ed25519 par requête (CASA C6, en-tête x-admin-jeton ; jeton_admin_hub.py), clé ADMIN_JETON_CLE_PRIVEE_STAGING
+et ADMIN_JETON_KID_STAGING lues dans l'environnement, sinon ~/credentials/.all-creds.env. Jamais affichées. La clé statique
+x-admin-secret n'ouvre plus rien au Hub.
 Sortie : 0 prouvé, 1 défaut, 2 non abouti. Toute étape HTTP inattendue sort en 2 et nomme l'étape avec son code.
 Essai de bout en bout (comptes réels) : python3 hub_session.py [--hub URL] [--mail URL] [--chemin /console] ; E2E_SABOTER=1 omet l'étape csrf."""
 import argparse, atexit, http.cookiejar, json, os, re, secrets, sys, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jeton_admin_hub  # noqa: E402
 import jeton_service  # noqa: E402
 
 HUB_STAGING = "https://hub.staging.veridian.site"
@@ -67,19 +70,15 @@ class _Journal(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _secret_admin():
-    for nom in ("ADMIN_SECRET_STAGING", "HUB_ADMIN_SECRET_STAGING"):
-        if os.environ.get(nom):
-            return os.environ[nom]
-    chemin = os.path.expanduser("~/credentials/.all-creds.env")
+def _signeur_admin():
+    """Signeur du jeton de service admin du Hub ; sortie 2 nommée si la clé ou le kid manque, ou si la clé est illisible."""
     try:
-        for ligne in open(chemin, encoding="utf-8"):
-            k, _, v = ligne.strip().partition("=")
-            if k.replace("export ", "") in ("ADMIN_SECRET_STAGING", "HUB_ADMIN_SECRET_STAGING") and v:
-                return v.strip().strip("'\"")
-    except OSError:
-        pass
-    raise NonAbouti("secret admin du Hub absent", "ADMIN_SECRET_STAGING")
+        s = jeton_admin_hub.Signeur.depuis_env()
+    except ValueError as e:
+        raise NonAbouti("jeton admin du Hub", str(e))
+    if s is None:
+        raise NonAbouti("jeton admin du Hub absent", f"{jeton_admin_hub.NOM_CLE} ou {jeton_admin_hub.NOM_KID}")
+    return s
 
 
 def _http(opener, etape, methode, url, corps=None, form=None, entetes=None, ok=(200, 201), timeout=60):
@@ -111,19 +110,19 @@ def _json(etape, texte):
 
 
 class CompteTest:
-    def __init__(self, hub, email, secret):
+    def __init__(self, hub, email, signeur):
         self.hub, self.email, self.hub_user_id = hub.rstrip("/"), email, None
-        self._secret = secret
+        self._signeur = signeur  # (méthode, URL) -> en-tête x-admin-jeton, un jeton par requête
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
         self.vivant = False
 
     # -- (a) à (c)
     @classmethod
-    def creer(cls, etiquette, hub=HUB_STAGING, secret=None, saboter=None):
+    def creer(cls, etiquette, hub=HUB_STAGING, signeur=None, saboter=None):
         etiquette = re.sub(r"[^a-z0-9]", "", etiquette.lower())[:20] or "x"
         email = f"{PREFIXE}{int(time.time()) % 10**8}-{secrets.token_hex(3)}-{etiquette}@{DOMAINE}"
-        c = cls(hub, email, secret or _secret_admin())
+        c = cls(hub, email, signeur or _signeur_admin())
         atexit.register(c.supprimer, True)  # filet : jamais de compte de test oublié, même sur une sortie anticipée
         try:
             c._reveiller_hub()
@@ -153,8 +152,9 @@ class CompteTest:
         raise NonAbouti("(a) réveil du Hub de staging", f"{vu} après {essais} essais")
 
     def _admin(self, etape, methode, route, corps):
-        return _json(etape, _http(urllib.request.build_opener(), etape, methode, f"{self.hub}/api/admin/{route}", corps=corps,
-                                  entetes={"x-admin-secret": self._secret})[1])
+        url = f"{self.hub}/api/admin/{route}"
+        return _json(etape, _http(urllib.request.build_opener(), etape, methode, url, corps=corps,
+                                  entetes=self._signeur(methode, url))[1])
 
     def _ouvrir_compte(self):
         r = self._admin("(a) users/create", "POST", "users/create", {"email": self.email, "name": "TEST E2E SSO", "organisation": True})
@@ -274,8 +274,9 @@ class CompteTest:
             return
         self.vivant = False
         try:
-            _http(urllib.request.build_opener(), "(e) delete-tenant", "DELETE", f"{self.hub}/api/admin/delete-tenant",
-                  corps={"email": self.email, "confirm": True}, entetes={"x-admin-secret": self._secret}, ok=(200, 201, 404))
+            url = f"{self.hub}/api/admin/delete-tenant"
+            _http(urllib.request.build_opener(), "(e) delete-tenant", "DELETE", url,
+                  corps={"email": self.email, "confirm": True}, entetes=self._signeur("DELETE", url), ok=(200, 201, 404))
         except SystemExit:
             if not silencieux:
                 raise

@@ -7,8 +7,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hub_session as hs  # noqa: E402
+import jeton_admin_hub as jah  # noqa: E402
 
 SECRET, JETON, JWT = "secret-de-test", "jeton-d-invitation", "eyJhbGciOiJFUzI1NiJ9.corps-de-test.signature"
+GRAINE, KID = bytes(range(32)), "kid-epreuve"  # clé Ed25519 d'épreuve, jamais une vraie
+SIGNEUR = jah.Signeur(GRAINE, KID, sub="test-hors-ligne")
 CLIENT_ID, CLIENT_SECRET, JWT_SERVICE = "client-e2e", "secret-client-e2e", "jwt-du-compte-de-service"
 
 
@@ -21,6 +24,7 @@ class Faux:
     exige_compte_mail = False  # vrai pour main() : le parcours complet provisionne d'abord l'espace Mail
     mdp = None
     supprimes = []
+    refus_jeton = []  # raisons des jetons refusés par le faux Hub
     auth_mail = []  # en-tête d'authentification vu par le faux Mail : « hmac » ou « bearer »
 
 
@@ -53,11 +57,38 @@ class Base(BaseHTTPRequestHandler):
 
 class FauxHub(Base):
     mail = ""
+    jtis = set()
+
+    def jeton_ok(self, methode):
+        """Comme lib/admin/jeton-service.ts du Hub : signature, kid, aud, htm, htu, durée, jti à usage unique."""
+        brut = self.headers.get("x-admin-jeton") or ""
+        try:
+            t, c, s = brut.split(".")
+            dec = lambda p: __import__("base64").urlsafe_b64decode(p + "=" * (-len(p) % 4))
+            entete, charge = json.loads(dec(t)), json.loads(dec(c))
+        except ValueError:
+            Faux.refus_jeton.append("malforme")
+            return False
+        verdicts = [
+            ("signature", jah.verifier(jah.publique(GRAINE), f"{t}.{c}".encode(), dec(s))),
+            ("kid", entete.get("kid") == KID and entete.get("alg") == "EdDSA"),
+            ("aud", charge.get("aud") == f"http://{self.headers.get('Host')}"),
+            ("htm", charge.get("htm") == methode),
+            ("htu", charge.get("htu") == self.path.split("?")[0]),
+            ("duree", 0 < charge.get("exp", 0) - charge.get("iat", 0) <= 120),
+            ("rejeu", charge.get("jti") not in FauxHub.jtis),
+        ]
+        for raison, ok in verdicts:
+            if not ok:
+                Faux.refus_jeton.append(raison)
+                return False
+        FauxHub.jtis.add(charge["jti"])
+        return True
 
     def do_POST(self):
         corps = self.lire()
         if self.path == "/api/admin/users/create":
-            ok = self.headers.get("x-admin-secret") == SECRET
+            ok = self.jeton_ok("POST")
             return self.rendre(200 if ok else 401, {"supabase_user_id": "uuid-hub-1"})
         if self.path == "/api/oauth/token":
             f = dict(p.split("=", 1) for p in corps.split("&"))
@@ -68,6 +99,8 @@ class FauxHub(Base):
                 return self.rendre(200, {"access_token": JWT_SERVICE, "expires_in": 900})
             return self.rendre(400, {"error": "invalid_grant"})
         if self.path == "/api/admin/onboarding/invite":
+            if not self.jeton_ok("POST"):
+                return self.rendre(401, {"error": "jeton"})
             return self.rendre(200, {"invite_url": f"https://hub.test/onboard/{JETON}"})
         if self.path == f"/api/onboarding/{JETON}/activate":
             Faux.mdp = json.loads(corps)["password"]
@@ -81,6 +114,8 @@ class FauxHub(Base):
 
     def do_DELETE(self):
         d = json.loads(self.lire())
+        if not self.jeton_ok("DELETE"):
+            return self.rendre(401, {"error": "jeton"})
         Faux.supprimes.append((d["email"], d.get("confirm")))
         self.rendre(200, {"ok": True})
 
@@ -141,6 +176,15 @@ PAGE = f"""<html><script nonce="n">(function(){{try{{localStorage.setItem('auth_
 window.location.replace("\\/console?rebond=1");}})();</script></html>"""
 
 
+def poser_cle():
+    os.environ[jah.NOM_CLE], os.environ[jah.NOM_KID] = jah.pem_depuis_graine(GRAINE).replace("\n", "\\n"), KID
+
+
+def retirer_cle():
+    os.environ.pop(jah.NOM_CLE, None)
+    os.environ.pop(jah.NOM_KID, None)
+
+
 class Cas(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -154,14 +198,17 @@ class Cas(unittest.TestCase):
 
     # Identifiants que la CI pose au niveau du job : chaque test part sans eux (sinon le vrai compte de service
     # remplace le faux secret HMAC et les codes de sortie changent), et les retrouve après.
-    ENV_ISOLE = ("NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET", "HUB_API_SECRET_STAGING", "ADMIN_SECRET_STAGING")
+    ENV_ISOLE = ("NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET", "HUB_API_SECRET_STAGING", jah.NOM_CLE, jah.NOM_KID)
 
     def setUp(self):
         Faux.csrf, Faux.erreur_oidc, Faux.jeton_dans_page, Faux.mdp, Faux.supprimes = True, False, True, None, []
+        Faux.refus_jeton = []
+        self.creds, jah.CREDS = jah.CREDS, "/chemin/absent/.all-creds.env"  # jamais les vrais identifiants du poste
         self.cle = os.environ.pop("E2E_SABOTER", None)
         self.env_ci = {k: os.environ.pop(k) for k in self.ENV_ISOLE if k in os.environ}
 
     def tearDown(self):
+        jah.CREDS = self.creds
         for k in self.ENV_ISOLE:
             os.environ.pop(k, None)
         os.environ.update(self.env_ci)
@@ -169,7 +216,7 @@ class Cas(unittest.TestCase):
             os.environ["E2E_SABOTER"] = self.cle
 
     def lancer(self):
-        return hs.CompteTest.creer("proprio", hub=self.hub, secret=SECRET)
+        return hs.CompteTest.creer("proprio", hub=self.hub, signeur=SIGNEUR)
 
     def test_attend_le_reveil_du_hub(self):
         # Run 50814995533 (21/12) : le Hub endormi se redirige vers lui-même ; on attend un vrai 200 avant tout appel.
@@ -183,7 +230,7 @@ class Cas(unittest.TestCase):
                 self.end_headers()
         srv, url = serveur(Reveil)
         try:
-            c, pauses = hs.CompteTest(url, "e2e-sso-x@veridian.site", SECRET), []
+            c, pauses = hs.CompteTest(url, "e2e-sso-x@veridian.site", SIGNEUR), []
             c._reveiller_hub(attendre=pauses.append)
             self.assertEqual((Reveil.n, pauses), (3, [5, 5]), "deux 307 de réveil, puis 200")
             Reveil.n = -100  # toujours endormi : non abouti, jamais un faux vert
@@ -273,7 +320,7 @@ class Cas(unittest.TestCase):
         c.supprimer()
 
     def test_main_codes_de_sortie(self):
-        os.environ["ADMIN_SECRET_STAGING"] = SECRET
+        poser_cle()
         os.environ["HUB_API_SECRET_STAGING"] = "secret-mail-de-test"
         Faux.exige_compte_mail = True
         try:
@@ -285,16 +332,57 @@ class Cas(unittest.TestCase):
             Faux.jeton_dans_page = False
             self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 2)
         finally:
-            del os.environ["ADMIN_SECRET_STAGING"]
+            retirer_cle()
             del os.environ["HUB_API_SECRET_STAGING"]
             Faux.exige_compte_mail = False
+
+
+class CasJetonAdmin(Cas):
+    """CASA C6 : le Hub n'ouvre l'admin qu'au jeton de service Ed25519, un par requête."""
+
+    def test_chaque_appel_admin_porte_son_jeton(self):
+        c = self.lancer()
+        c.supprimer()
+        self.assertEqual(Faux.refus_jeton, [])
+        self.assertEqual(Faux.supprimes, [(c.email, True)], "delete-tenant au jeton DELETE")
+
+    def test_ancienne_cle_statique_seule_donne_2(self):
+        class AncienneCle:
+            def __call__(self, methode, url):
+                return {"x-admin-secret": SECRET}
+        with self.assertRaises(SystemExit) as r:
+            hs.CompteTest.creer("proprio", hub=self.hub, signeur=AncienneCle())
+        self.assertEqual(r.exception.code, 2)
+        self.assertIn("users/create", r.exception.etape)
+
+    def test_cle_etrangere_refusee(self):
+        with self.assertRaises(SystemExit) as r:
+            hs.CompteTest.creer("proprio", hub=self.hub, signeur=jah.Signeur(os.urandom(32), KID))
+        self.assertEqual(r.exception.code, 2)
+        self.assertIn("signature", Faux.refus_jeton)
+
+    def test_cle_absente_donne_2_nomme(self):
+        retirer_cle()
+        with self.assertRaises(SystemExit) as r:
+            hs.CompteTest.creer("proprio", hub=self.hub)
+        self.assertEqual(r.exception.code, 2)
+        self.assertIn("jeton admin", r.exception.etape)
+
+    def test_cle_lue_dans_l_environnement(self):
+        poser_cle()
+        try:
+            c = hs.CompteTest.creer("proprio", hub=self.hub)
+            c.supprimer()
+            self.assertEqual(Faux.refus_jeton, [])
+        finally:
+            retirer_cle()
 
 
 class CasJetonDeService(Cas):
     """La CI n'a plus le secret HMAC : provision et retrait de l'espace Mail passent par le jeton du compte de service."""
 
     def test_main_au_jeton_de_service(self):
-        os.environ["ADMIN_SECRET_STAGING"] = SECRET
+        poser_cle()
         os.environ.pop("HUB_API_SECRET_STAGING", None)
         os.environ["NOTIFUSE_E2E_CLIENT_ID"], os.environ["NOTIFUSE_E2E_CLIENT_SECRET"] = CLIENT_ID, CLIENT_SECRET
         Faux.exige_compte_mail, Faux.auth_mail = True, []
@@ -305,19 +393,20 @@ class CasJetonDeService(Cas):
             os.environ["NOTIFUSE_E2E_CLIENT_SECRET"] = "mauvais"
             self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 2, "compte de service refusé : non abouti, nommé")
         finally:
-            for k in ("ADMIN_SECRET_STAGING", "NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET"):
+            retirer_cle()
+            for k in ("NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET"):
                 os.environ.pop(k, None)
             Faux.exige_compte_mail = False
 
     def test_sans_aucune_authentification_mail_donne_2(self):
-        os.environ["ADMIN_SECRET_STAGING"] = SECRET
+        poser_cle()
         for k in ("HUB_API_SECRET_STAGING", "NOTIFUSE_E2E_CLIENT_ID", "NOTIFUSE_E2E_CLIENT_SECRET"):
             os.environ.pop(k, None)
         Faux.exige_compte_mail = True
         try:
             self.assertEqual(hs.main(["--hub", self.hub, "--mail", self.mail]), 2)
         finally:
-            os.environ.pop("ADMIN_SECRET_STAGING", None)
+            retirer_cle()
             Faux.exige_compte_mail = False
 
 

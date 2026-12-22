@@ -1168,8 +1168,11 @@ jobs:
       && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, veridian-jit]
     env:
-      # Secret admin du Hub staging (users/create, onboarding/invite, delete-tenant). Jamais affiché.
-      ADMIN_SECRET_STAGING: ${{ secrets.HUB_ADMIN_SECRET_STAGING }}
+      # Admin du Hub staging (users/create, onboarding/invite, delete-tenant) : jeton de service Ed25519 signé à chaque requête
+      # (CASA C6, scripts/e2e/jeton_admin_hub.py). La clé statique x-admin-secret n'ouvre plus rien au Hub. Jamais affichés.
+      ADMIN_JETON_CLE_PRIVEE_STAGING: ${{ secrets.HUB_ADMIN_JETON_CLE_PRIVEE_STAGING }}
+      ADMIN_JETON_KID_STAGING: ${{ secrets.HUB_ADMIN_JETON_KID_STAGING }}
+      JETON_SUB: ci-notifuse-e2e
       # Provision et retrait de l'espace jetable du compte de test : jeton du compte de service (13/12/2026), plus de HMAC.
       NOTIFUSE_E2E_CLIENT_ID: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_ID }}
       NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_SECRET }}
@@ -1179,7 +1182,7 @@ jobs:
       - name: Tests hors ligne de l'aide (faux Hub, faux Mail)
         env:
           E2E_SABOTER: '0'  # le mutant se voit dans l'étape réelle, pas ici
-        run: nice -n 19 python3 -m unittest scripts/e2e/test_hub_session.py scripts/e2e/test_jeton_service.py
+        run: nice -n 19 python3 -m unittest scripts/e2e/test_hub_session.py scripts/e2e/test_jeton_service.py scripts/e2e/test_jeton_admin_hub.py
       - name: Connexion réelle au Hub staging puis session de Mail
         run: |
           set -u
