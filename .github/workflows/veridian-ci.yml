@@ -1187,7 +1187,7 @@ jobs:
       - name: Tests hors ligne de l'aide (faux Hub, faux Mail)
         env:
           E2E_SABOTER: '0'  # le mutant se voit dans l'étape réelle, pas ici
-        run: nice -n 19 python3 -m unittest scripts/e2e/test_hub_session.py scripts/e2e/test_jeton_service.py scripts/e2e/test_jeton_admin_hub.py
+        run: nice -n 19 python3 -m unittest -b scripts/e2e/test_hub_session.py scripts/e2e/test_jeton_service.py scripts/e2e/test_jeton_admin_hub.py
       - name: Connexion réelle au Hub staging puis session de Mail
         run: |
           set -u

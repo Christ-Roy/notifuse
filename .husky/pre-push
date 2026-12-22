@@ -31,7 +31,7 @@ fi
 # Tests hors ligne des aides e2e Python (hub_session, jeton_service, jeton_admin_hub), avec des identifiants posés comme le job CI les pose,
 # seulement si le push touche scripts/e2e (14/12 : un test lisait le vrai compte de service du job, rouge en CI seulement).
 if ! git diff --quiet "@{upstream}" -- scripts/e2e 2>/dev/null; then
-  scripts/ci/lourd-ou-local.sh 'NOTIFUSE_E2E_CLIENT_ID=x NOTIFUSE_E2E_CLIENT_SECRET=y ADMIN_JETON_CLE_PRIVEE_STAGING=z ADMIN_JETON_KID_STAGING=k JETON_SUB=ci HUB_API_SECRET_STAGING=w python3 -m unittest scripts/e2e/test_hub_session.py scripts/e2e/test_jeton_service.py scripts/e2e/test_jeton_admin_hub.py' || { echo "pre-push : tests hors ligne scripts/e2e ROUGES, push refusé" >&2; exit 1; }
+  scripts/ci/lourd-ou-local.sh 'NOTIFUSE_E2E_CLIENT_ID=x NOTIFUSE_E2E_CLIENT_SECRET=y ADMIN_JETON_CLE_PRIVEE_STAGING=z ADMIN_JETON_KID_STAGING=k JETON_SUB=ci HUB_API_SECRET_STAGING=w python3 -m unittest -b scripts/e2e/test_hub_session.py scripts/e2e/test_jeton_service.py scripts/e2e/test_jeton_admin_hub.py' || { echo "pre-push : tests hors ligne scripts/e2e ROUGES, push refusé" >&2; exit 1; }
 fi
 # Tests Go des paquets que le push modifie (vet + test), image Go de lourd. Aucun avant le 26/11 : vus en CI seulement.
 scripts/ci/prepush-go-tests.sh || { echo "pre-push : tests Go ROUGES, push refusé" >&2; exit 1; }
