@@ -18,6 +18,16 @@ gestionnaire amont est relevé au câblage. Toute réponse 200 lisible est filtr
 - Un espace **suspendu** reste listé : son propriétaire peut encore payer. Seul un espace **supprimé** sort de
   la liste.
 
+**La découverte du Hub aussi (22/12, `/api/users/by-email`, `LookupByEmail`).** Le relevé du Hub
+(`hub reconcile`) voyait encore `antjacquet` et `guilhemjacquet1`, retirés par lui le 29/11
+(`tenant_extra_app`, workspaces:2) : la découverte rendait les espaces sans lire `deleted_at`. Elle les
+saute maintenant. Le second espace de ces deux personnes, `guilhemjacquet` (rôle admin, un autre tenant),
+reste rendu : c'est une appartenance réelle, au Hub de ne pas la compter comme un écart.
+
+**Reste ouvert.** `IssueMagicLinkForHub` choisit le dernier espace touché sans lire `deleted_at` : une
+personne qui garde un espace actif et un espace supprimé plus récent atterrit dans le second, en mode
+dégradé.
+
 **Ce qui ne change pas.** Les données de l'espace, sa restauration (`tenants:restore` ou le Hub) qui le fait
 réapparaître, le mode dégradé du middleware soft-deleted sur un accès direct par URL, la purge (`tenants:purge`,
 confirmation `PURGE`, après `purge_eligible_at`).

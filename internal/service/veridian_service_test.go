@@ -3565,3 +3565,28 @@ func TestIssueMagicLinkForHub_EmpruntBorneLeLien(t *testing.T) {
 	assert.Equal(t, fin.UnixMilli(), p.SessionUntil)
 	assert.Equal(t, "j1", p.EmpruntID)
 }
+
+// Un espace en suppression douce n'est plus rendu au Hub (fiche 114). 22/12/2026 : ant.jacquet et guilhem.jacquet1,
+// retirés par le Hub le 29/11, ressortaient encore dans son relevé (tenant_extra_app, workspaces:2).
+func TestLookupByEmail_EspaceSupprimeNonRendu(t *testing.T) {
+	svc, m := newVeridianService(t)
+
+	email := "ant@example.com"
+	userID := "user-ant"
+	m.userRepo.EXPECT().GetUserByEmail(gomock.Any(), email).Return(&domain.User{ID: userID, Email: email, Type: domain.UserTypeUser}, nil)
+	m.workspaceRepo.EXPECT().GetUserWorkspaces(gomock.Any(), userID).Return([]*domain.UserWorkspace{
+		{UserID: userID, WorkspaceID: "ws-retire", Role: "owner"},
+		{UserID: userID, WorkspaceID: "ws-plomberie", Role: "admin"},
+	}, nil)
+	supprime := time.Date(2026, 11, 29, 19, 12, 4, 0, time.UTC)
+	m.planRepo.EXPECT().Get(gomock.Any(), "ws-retire").Return(&domain.VeridianPlan{WorkspaceID: "ws-retire", Plan: "free", DeletedAt: &supprime}, nil)
+	m.planRepo.EXPECT().Get(gomock.Any(), "ws-plomberie").Return(&domain.VeridianPlan{WorkspaceID: "ws-plomberie", Plan: "free"}, nil)
+	m.workspaceRepo.EXPECT().GetByID(gomock.Any(), "ws-plomberie").Return(&domain.Workspace{ID: "ws-plomberie", Name: "La Maison de la Plomberie"}, nil)
+
+	resp, err := svc.LookupByEmail(context.Background(), email)
+	require.NoError(t, err)
+	assert.True(t, resp.Found, "la personne existe toujours ici")
+	require.Len(t, resp.Workspaces, 1, "l'espace supprimé ne doit plus être rendu")
+	assert.Equal(t, "ws-plomberie", resp.Workspaces[0].WorkspaceID)
+	assert.Equal(t, "admin", resp.Workspaces[0].Role)
+}

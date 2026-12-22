@@ -2351,18 +2351,23 @@ func (s *veridianService) LookupByEmail(ctx context.Context, email string) (*dom
 	}
 
 	for _, uw := range userWorkspaces {
+		// Lire plan (tolerant : absent = legacy tenant sans plan row).
+		plan := ""
+		planRow, planErr := s.planRepo.Get(ctx, uw.WorkspaceID)
+		if planErr == nil && planRow != nil {
+			// Un espace en suppression douce n'est plus rendu (fiche 114) : le Hub le retirait déjà, son relevé le
+			// voyait encore (tenant_extra_app, 22/12/2026), comme la console.
+			if planRow.DeletedAt != nil {
+				continue
+			}
+			plan = planRow.Plan
+		}
+
 		// Lire workspace name (tolerant : si absent, fallback workspace_id).
 		wsName := uw.WorkspaceID
 		ws, wsErr := s.workspaceRepo.GetByID(ctx, uw.WorkspaceID)
 		if wsErr == nil && ws != nil {
 			wsName = ws.Name
-		}
-
-		// Lire plan (tolerant : absent = legacy tenant sans plan row).
-		plan := ""
-		planRow, planErr := s.planRepo.Get(ctx, uw.WorkspaceID)
-		if planErr == nil && planRow != nil {
-			plan = planRow.Plan
 		}
 
 		fallbackURL := s.apiEndpoint + "/console/signin"
