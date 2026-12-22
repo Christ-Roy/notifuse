@@ -121,6 +121,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `81` capacité base : connexions, incident du 07/11
 - `92` régler sa boîte soi-même : profil Apple, test, export ; `93` ports standard (prêts, fermés)
 - `91` **ce qui dure après un retrait** : accès de boîte, flux, gel (`standing`)
+- `114` **espaces supprimés** hors de la liste (`workspaces.list`, `user.me`)
 - `89` **une personne du Hub = son `hub_user_id`, jamais son adresse** (résolveur unique)
 - `88` organisation poussée par le Hub, lien espace → tenant, abonnement aux réponses
 - `87` actions d'une autre app (jeton `act`), « Envoyer vers Mail »
