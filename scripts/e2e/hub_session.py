@@ -189,17 +189,24 @@ class CompteTest:
         self._mdp = None
 
     # -- (d)
-    def session_mail(self, chemin="/console", mail=MAIL_STAGING):
-        """Rend (JWT de Mail pour Authorization: Bearer, chemin d'arrivée). Jamais affiché. chemin=None : Mail choisit l'atterrissage."""
-        journal = _Journal()
-        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), journal)
+    def session_mail(self, chemin="/console", mail=MAIL_STAGING, attendre=time.sleep, essais=6):
+        """Rend (JWT de Mail pour Authorization: Bearer, chemin d'arrivée). Jamais affiché. chemin=None : Mail choisit l'atterrissage.
+
+        `temporarily_unavailable` (RFC 6749 §4.1.2.1 : réessayer plus tard) se réessaie, et lui seul : run 50968443738 (22/12),
+        le staging de Mail endormi se réveillait sur la provision (04:51:24), son client OIDC se rebranchait à 04:51:33, et
+        l'étape (d) tombait dans cet intervalle. Toute autre erreur OIDC sort en 2 tout de suite."""
         url = f"{mail.rstrip('/')}/veridian/oidc/start?" + urllib.parse.urlencode({"prompt": "none", **({"next": chemin} if chemin else {})})
         etape = "(d) oidc/start"
-        _, html = _http(op, etape, "GET", url)
-        for vue in journal.vues:
-            erreur = urllib.parse.parse_qs(urllib.parse.urlparse(vue).query).get("error")
-            if erreur:
-                raise NonAbouti(etape, f"redirection OIDC en erreur : {erreur[0]}")
+        for essai in range(1, essais + 1):
+            journal = _Journal()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), journal)
+            _, html = _http(op, etape, "GET", url)
+            erreurs = [e for vue in journal.vues for e in urllib.parse.parse_qs(urllib.parse.urlparse(vue).query).get("error", [])]
+            if not erreurs:
+                break
+            if erreurs[0] != "temporarily_unavailable" or essai == essais:
+                raise NonAbouti(etape, f"redirection OIDC en erreur : {erreurs[0]}" + (f" ({essai} essais)" if essai > 1 else ""))
+            attendre(5 * essai)
         if urllib.parse.urlparse(journal.vues[-1] if journal.vues else url).path == "/console/signin":
             raise NonAbouti(etape, "renvoyé à la page de connexion, pas de session Hub reconnue")
         m = re.search(r"localStorage\.setItem\('auth_token',\s*(\"(?:[^\"\\]|\\.)*\")", html)

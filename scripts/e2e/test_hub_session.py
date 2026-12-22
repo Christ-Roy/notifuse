@@ -19,6 +19,8 @@ class Faux:
     """Réglages de ce que les faux serveurs rendent."""
     csrf = True
     erreur_oidc = False
+    indisponible = 0  # nombre de réponses temporarily_unavailable avant de servir (réveil du staging)
+    autorisations = 0
     jeton_dans_page = True
     jeton_accepte = True
     exige_compte_mail = False  # vrai pour main() : le parcours complet provisionne d'abord l'espace Mail
@@ -125,6 +127,10 @@ class FauxHub(Base):
         if self.path == "/api/auth/csrf":
             return self.rendre(200, {"csrfToken": "csrf-1"} if Faux.csrf else {})
         if self.path.startswith("/authorize"):
+            Faux.autorisations += 1
+            if Faux.indisponible:
+                Faux.indisponible -= 1
+                return self.rendre(302, "", entetes=[("Location", f"{FauxHub.mail}/veridian/oidc/callback?error=temporarily_unavailable&state=s")])
             connecte = "authjs.session-token" in self.cookies()
             if connecte and not Faux.erreur_oidc:
                 return self.rendre(302, "", entetes=[("Location", f"{FauxHub.mail}/veridian/oidc/callback?code=c&state=s")])
@@ -202,7 +208,7 @@ class Cas(unittest.TestCase):
 
     def setUp(self):
         Faux.csrf, Faux.erreur_oidc, Faux.jeton_dans_page, Faux.mdp, Faux.supprimes = True, False, True, None, []
-        Faux.refus_jeton = []
+        Faux.refus_jeton, Faux.indisponible, Faux.autorisations = [], 0, 0
         self.creds, jah.CREDS = jah.CREDS, "/chemin/absent/.all-creds.env"  # jamais les vrais identifiants du poste
         self.cle = os.environ.pop("E2E_SABOTER", None)
         self.env_ci = {k: os.environ.pop(k) for k in self.ENV_ISOLE if k in os.environ}
@@ -335,6 +341,33 @@ class Cas(unittest.TestCase):
             retirer_cle()
             del os.environ["HUB_API_SECRET_STAGING"]
             Faux.exige_compte_mail = False
+
+
+class CasReveilOidc(Cas):
+    """Run 50968443738 (22/12) : le staging de Mail se réveillait, l'OIDC répondait temporarily_unavailable quelques secondes."""
+
+    def test_indisponible_puis_servi(self):
+        Faux.indisponible, pauses = 2, []
+        c = self.lancer()
+        jwt, _ = c.session_mail("/console", mail=self.mail, attendre=pauses.append)
+        self.assertEqual((jwt, pauses, Faux.autorisations), (JWT, [5, 10], 3))
+        c.supprimer()
+
+    def test_toujours_indisponible_donne_2(self):
+        Faux.indisponible = 99
+        c = self.lancer()
+        with self.assertRaises(SystemExit) as r:
+            c.session_mail("/console", mail=self.mail, attendre=lambda _: None, essais=3)
+        self.assertEqual((r.exception.code, Faux.autorisations), (2, 3))
+        c.supprimer()
+
+    def test_autre_erreur_jamais_reessayee(self):
+        Faux.erreur_oidc = True
+        c = self.lancer()
+        with self.assertRaises(SystemExit):
+            c.session_mail("/console", mail=self.mail, attendre=lambda _: self.fail("login_required ne se réessaie pas"))
+        self.assertEqual(Faux.autorisations, 1)
+        c.supprimer()
 
 
 class CasJetonAdmin(Cas):
