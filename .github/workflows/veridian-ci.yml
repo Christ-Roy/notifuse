@@ -1015,10 +1015,15 @@ jobs:
           echo "::add-mask::${JETON}"
           for prefix in chaos magic stat paywall pwsus pwdel pwpath pwread autotest idem bump dbg smoke fresh statsus statdel down unkplan resume sus mag genmag magtam magicre delconf e2e replaytest tampertest wrongsecret huge nofix wscre wscre2 uiguard direct paywsmoke; do
             BODY="{\"prefix\":\"${prefix}\"}"
-            CODE=$(curl -sS -o /tmp/wipe.json -w '%{http_code}' -X POST "https://notifuse.staging.veridian.site/api/veridian/admin/wipe-test-tenants" \
-              -H "Content-Type: application/json" \
-              -H "Authorization: Bearer ${JETON}" \
-              -d "${BODY}")
+            # Run 50976823714 (22/12) : 307 au 16e préfixe, le staging redémarrait (réveil Sablier). 307/502/503 = réveil :
+            # on réessaie, 12 fois, 5 s d'écart (1 min) ; tout autre code sort tout de suite.
+            for essai in $(seq 1 12); do
+              CODE=$(curl -sS -o /tmp/wipe.json -w '%{http_code}' -X POST "https://notifuse.staging.veridian.site/api/veridian/admin/wipe-test-tenants" \
+                -H "Content-Type: application/json" \
+                -H "Authorization: Bearer ${JETON}" \
+                -d "${BODY}" || echo 000)
+              case "$CODE" in 307|502|503|000) echo "  prefix=${prefix} HTTP ${CODE}, réveil du staging (essai ${essai}/12)"; sleep 5 ;; *) break ;; esac
+            done
             if [ "$CODE" != "200" ]; then
               echo "::error::wipe prefix=${prefix} → HTTP ${CODE} : $(head -c 200 /tmp/wipe.json)"; exit 1
             fi
