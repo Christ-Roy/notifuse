@@ -98,7 +98,7 @@ composants:
     placement: { noeud: veridian-rise-01 }
     ports: { postgres: 5432 }
     args: ["-c", "max_connections=300"]   # Nomad : même réglage (DB_MAX_CONNECTIONS doit tenir dans celui de PostgreSQL)
-    ressources: { cpu: 125m, memoire: 320Mi, memoireMax: 2048Mi }
+    ressources: { cpu: 125m, memoire: 832Mi, memoireMax: 2048Mi }   # 23/12 : reserve = p95 mesure sur 12 h (832 Mo, pic 836, scripts/vpa.py de veridian-cluster) ; limite gardee a 2 Go pour les rafales des E2E
     tmpfs: { /var/run/postgresql: 16Mi, /tmp: 64Mi }
     volumes: { donnees-rise: { chemin: /var/lib/postgresql/data, taille: 10Gi } }   # TAILLE NON MESURÉE (ovh-dev injoignable par alias)
     env: { TZ: UTC, POSTGRES_USER: postgres, POSTGRES_DB: notifuse_system, PGDATA: /var/lib/postgresql/data/pgdata-nomad }   # 23/12 : sous-dossier (le volume k3s est root:fsGroup) ; pgdata-nomad = copie de /opt/veridian-staging/notifuse/db du 23/12 (50 325 fichiers, comptes identiques)
