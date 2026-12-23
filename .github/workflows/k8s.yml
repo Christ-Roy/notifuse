@@ -3,7 +3,7 @@ name: k8s (rendu et validation)
 # Genere par scripts/chart-depot.sh du depot veridian-cluster (ne pas modifier a la main).
 on:
   pull_request: { paths: ['deploy/k8s/**'] }
-  push: { branches: [main], paths: ['deploy/k8s/**'] }
+  push: { branches: [main, veridian], paths: ['deploy/k8s/**'] }
 permissions: { contents: read }
 jobs:
   rendu:
@@ -12,7 +12,7 @@ jobs:
     runs-on: [self-hosted, veridian-jit]   # jamais un runner heberge par GitHub (loi 7)
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0, epingle par empreinte (contrat du Hub)
       - name: helm lint, rendu, kubeconform
         run: |
           set -euo pipefail
