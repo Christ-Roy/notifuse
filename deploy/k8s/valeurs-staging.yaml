@@ -15,6 +15,14 @@ composants:
       cpu: 150m                  # Nomad 300 MHz
       memoire: 96Mi              # Nomad reservation 96 (pic 7 j : 66 Mio, à confirmer sur le pic réel)
       memoireMax: 512Mi
+    # AUCUN ENVOI REEL (23/12) : des integrations SMTP de la base de test visent 100.92.215.42 (relais d'ovh-dev). Sorties limitees a : DNS, ce namespace
+    # (base, puits SMTP en localhost) et HTTP(S) ; ni 25, ni 465, ni 587, ni 2525 vers l'exterieur.
+    sorties:
+      - to: [{ namespaceSelector: {}, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+        ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+      - to: [{ podSelector: {} }]
+      - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]
+        ports: [{ port: 443, protocol: TCP }, { port: 80, protocol: TCP }]
     veille: { delai: 900, port: 8081 }   # KEDA http-add-on : zero exemplaire apres 15 min sans requete (Nomad : Sablier)
     sondes:
       pret: { http: /healthz, toutesLes: 5, delaiMax: 5, echecs: 2 }  # Nomad : check /healthz, 5 s
