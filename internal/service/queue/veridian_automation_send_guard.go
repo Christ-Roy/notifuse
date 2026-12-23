@@ -54,6 +54,17 @@ func (w *EmailQueueWorker) veridianAutomationSendAllowed(workspace *domain.Works
 		w.discardAutomationEntry(workspace.ID, entry, "contact_replied")
 		return false
 	}
+	// 23/12/2026 : avant une RELANCE, relever la boîte tout de suite (une réponse arrivée depuis la dernière relève
+	// n'est pas encore connue), puis relire l'état de réponse. Voir veridian_reply_probe.go.
+	arrived, err := w.veridianReplyArrivedBeforeFollowUp(workspace.ID, automation, entry)
+	if err != nil {
+		w.retryAutomationGuard(workspace.ID, entry, fmt.Errorf("reply lookup after probe: %w", err))
+		return false
+	}
+	if arrived {
+		w.discardAutomationEntry(workspace.ID, entry, "contact_replied")
+		return false
+	}
 	// VER-220 : un contact sorti de la séquence (rebond, réponse, sortie manuelle) après la mise en
 	// file ne reçoit pas le mail déjà en attente. Seul un état terminal ÉTABLI bloque : une lecture
 	// en échec laisse passer comme avant (jamais de ligne bloquée à vie sur une panne de lecture).

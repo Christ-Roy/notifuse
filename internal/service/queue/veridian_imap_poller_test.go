@@ -601,3 +601,24 @@ func TestVeridianIMAPPoller_FilterUnseenOwnTimeout(t *testing.T) {
 	require.False(t, deadline.IsZero(), "FilterUnseen doit recevoir un délai")
 	assert.LessOrEqual(t, deadline.Sub(before), imapFilterUnseenTimeout+time.Second, "budget propre, pas le reste des 60 s de la boîte")
 }
+
+// 23/12/2026 : la relève à la demande (avant une relance) relève une boîte pas relevée depuis maxAge, et saute celle
+// qui vient de l'être (une rafale de relances ne relève pas la boîte à chaque envoi).
+func TestVeridianIMAPPoller_PollWorkspaceNowRespectsMaxAge(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	log := newTestLogger(ctrl)
+	wsRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+	ws := imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())
+	wsRepo.EXPECT().GetByID(gomock.Any(), "ws1").Return(ws, nil).Times(2)
+	dialer := &fakeIMAPDialer{client: &fakeIMAPClient{uidValidity: 7}}
+	p := NewVeridianIMAPPollerService(wsRepo, uidRepo, log, 0, 0)
+	p.dialer = dialer
+	p.RegisterConsumer(&recordingConsumer{name: "c"})
+
+	require.NoError(t, p.PollWorkspaceNow(context.Background(), "ws1", 30*time.Second))
+	assert.Equal(t, 1, dialer.dialCount, "boîte jamais relevée : relevée tout de suite")
+	require.NoError(t, p.PollWorkspaceNow(context.Background(), "ws1", 30*time.Second))
+	assert.Equal(t, 1, dialer.dialCount, "boîte relevée à l'instant : sautée")
+}

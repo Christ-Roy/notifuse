@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
@@ -175,6 +176,113 @@ func TestAutomationFinalGuard_ExitedEnrollmentNeverReachesSMTPSink(t *testing.T)
 			}
 			if tc.blocked && (len(failed) != 1 || failed[0] != "contact_"+string(tc.reader.(fakeEnrollmentReader).ca.Status)) {
 				t.Fatalf("l'exécuteur doit savoir pourquoi la ligne est retirée: %v", failed)
+			}
+		})
+	}
+}
+
+type fakeReplyProbe struct {
+	calls int
+	err   error
+	onRun func()
+}
+
+func (f *fakeReplyProbe) PollWorkspaceNow(context.Context, string, time.Duration) error {
+	f.calls++
+	if f.onRun != nil {
+		f.onRun()
+	}
+	return f.err
+}
+
+// 23/12/2026 : une relance dont le destinataire vient de répondre (réponse dans la boîte, pas encore relevée) est
+// annulée : la garde fait relever la boîte juste avant l'envoi, puis relit l'état de réponse. Avant ce correctif,
+// 3 relances sont parties ainsi chez 3 prospects (nkierikillian, animalsd).
+func TestAutomationFinalGuard_FollowUpCancelledWhenProbeFindsReply(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	queueRepo := mocks.NewMockEmailQueueRepository(ctrl)
+	automationRepo := mocks.NewMockAutomationRepository(ctrl)
+	contactListRepo := mocks.NewMockContactListRepository(ctrl)
+	replyRepo := mocks.NewMockVeridianContactReplyRepository(ctrl)
+	log := pkgmocks.NewMockLogger(ctrl)
+	log.EXPECT().WithFields(gomock.Any()).Return(log).AnyTimes()
+	log.EXPECT().Info(gomock.Any()).AnyTimes()
+	log.EXPECT().Warn(gomock.Any()).AnyTimes()
+	log.EXPECT().Error(gomock.Any()).AnyTimes()
+
+	automation := fmAutomation(domain.AutomationStatusLive)
+	entry := &domain.EmailQueueEntry{ID: "relance-1", SourceType: domain.EmailQueueSourceAutomation, SourceID: fmAuto,
+		NodeID: "j4", TemplateID: "tpl-relance", ContactEmail: "Lead@Gmail.com"}
+	automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", fmAuto).Return(automation, nil)
+	// Première lecture : pas encore de réponse connue ; la relève l'enregistre ; seconde lecture : réponse.
+	replied := false
+	replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").DoAndReturn(
+		func(context.Context, string, string) (bool, error) { return replied, nil }).Times(2)
+	probe := &fakeReplyProbe{onRun: func() { replied = true }}
+	SetVeridianReplyProbe(probe)
+	t.Cleanup(func() { SetVeridianReplyProbe(nil) })
+	queueRepo.EXPECT().Delete(gomock.Any(), "ws-1", "relance-1").Return(nil)
+
+	w := NewEmailQueueWorker(queueRepo, mocks.NewMockWorkspaceRepository(ctrl), mocks.NewMockEmailServiceInterface(ctrl), mocks.NewMockMessageHistoryRepository(ctrl), DefaultWorkerConfig(), log)
+	w.ctx = context.Background()
+	w.SetAutomationSendGuard(automationRepo, contactListRepo, replyRepo)
+	var failed []string
+	w.SetCallbacks(nil, func(_ string, _ domain.EmailQueueSourceType, _ string, _ string, _ string, err error, permanent bool) {
+		if permanent {
+			failed = append(failed, err.Error())
+		}
+	})
+	if w.veridianAutomationSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {
+		t.Fatal("la relance ne doit pas partir : le contact a répondu avant l'envoi")
+	}
+	if probe.calls != 1 {
+		t.Fatalf("la boîte doit être relevée une fois avant la relance, relevée %d fois", probe.calls)
+	}
+	if len(failed) != 1 || failed[0] != "contact_replied" {
+		t.Fatalf("l'exécuteur doit apprendre la sortie sur réponse, reçu %v", failed)
+	}
+}
+
+// Un premier mail ne déclenche aucune relève (aucune réponse possible), et une relève en échec laisse partir la
+// relance sur l'état déjà connu : le contrôle ne bloque jamais un envoi.
+func TestAutomationFinalGuard_ProbeOnlyForFollowUpsAndNeverBlocks(t *testing.T) {
+	for _, tc := range []struct {
+		name, node, tpl string
+		probeErr        error
+		wantProbe       int
+		wantReadReplied int
+	}{
+		{name: "premier mail : pas de relève", node: "j0a", tpl: "tpl-a", wantProbe: 0, wantReadReplied: 1},
+		{name: "relève en échec : la relance part", node: "j4", tpl: "tpl-relance", probeErr: context.DeadlineExceeded, wantProbe: 1, wantReadReplied: 1},
+		{name: "relève sans réponse : la relance part", node: "j4", tpl: "tpl-relance", wantProbe: 1, wantReadReplied: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			automationRepo := mocks.NewMockAutomationRepository(ctrl)
+			contactListRepo := mocks.NewMockContactListRepository(ctrl)
+			replyRepo := mocks.NewMockVeridianContactReplyRepository(ctrl)
+			log := pkgmocks.NewMockLogger(ctrl)
+			log.EXPECT().WithFields(gomock.Any()).Return(log).AnyTimes()
+			log.EXPECT().Info(gomock.Any()).AnyTimes()
+			log.EXPECT().Warn(gomock.Any()).AnyTimes()
+			automation := fmAutomation(domain.AutomationStatusLive)
+			automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", fmAuto).Return(automation, nil)
+			replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "lead@gmail.com").Return(false, nil).Times(tc.wantReadReplied)
+			probe := &fakeReplyProbe{err: tc.probeErr}
+			SetVeridianReplyProbe(probe)
+			t.Cleanup(func() { SetVeridianReplyProbe(nil) })
+			w := NewEmailQueueWorker(mocks.NewMockEmailQueueRepository(ctrl), mocks.NewMockWorkspaceRepository(ctrl), mocks.NewMockEmailServiceInterface(ctrl), mocks.NewMockMessageHistoryRepository(ctrl), DefaultWorkerConfig(), log)
+			w.ctx = context.Background()
+			w.SetAutomationSendGuard(automationRepo, contactListRepo, replyRepo)
+			entry := &domain.EmailQueueEntry{ID: "e1", SourceType: domain.EmailQueueSourceAutomation, SourceID: fmAuto,
+				NodeID: tc.node, TemplateID: tc.tpl, ContactEmail: "lead@gmail.com"}
+			if !w.veridianAutomationSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {
+				t.Fatal("l'envoi doit passer")
+			}
+			if probe.calls != tc.wantProbe {
+				t.Fatalf("relèves = %d, attendu %d", probe.calls, tc.wantProbe)
 			}
 		})
 	}

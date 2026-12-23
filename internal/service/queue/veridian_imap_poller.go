@@ -83,6 +83,9 @@ type VeridianIMAPPollerService struct {
 	// lastPolledAt[workspaceID|integrationID] => dernier poll réussi/tenté, pour
 	// respecter l'intervalle propre de chaque boîte.
 	lastPolledAt map[string]time.Time
+	// boxLocks[workspaceID|integrationID] => *sync.Mutex : la boucle et la relève à la demande (avant une relance)
+	// ne relèvent jamais la même boîte en même temps.
+	boxLocks sync.Map
 }
 
 // NewVeridianIMAPPollerService crée le poller de production. tickInterval et
@@ -213,8 +216,11 @@ func (s *VeridianIMAPPollerService) runOnce(ctx context.Context) {
 			if !s.dueForPoll(ws.ID, integ.ID, settings, now) {
 				continue
 			}
+			l := s.boxLock(ws.ID, integ.ID)
+			l.Lock()
 			s.setLastPolled(ws.ID, integ.ID, now)
 			s.pollBox(ctx, ws.ID, integ.ID, settings)
+			l.Unlock()
 			if syncer != nil {
 				if !historyDone {
 					historyDone = true
@@ -228,6 +234,45 @@ func (s *VeridianIMAPPollerService) runOnce(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// boxLock rend le verrou propre à une boîte.
+func (s *VeridianIMAPPollerService) boxLock(workspaceID, integrationID string) *sync.Mutex {
+	v, _ := s.boxLocks.LoadOrStore(boxKey(workspaceID, integrationID), &sync.Mutex{})
+	return v.(*sync.Mutex)
+}
+
+// PollWorkspaceNow relève tout de suite les boîtes IMAP d'un espace (23/12/2026 : appelé par le worker juste avant
+// une relance, queue.VeridianReplyProbe). Une boîte relevée il y a moins de maxAge est sautée. Une boîte en échec est
+// journalisée par pollBox et ne fait pas échouer l'appel ; seul un espace illisible rend une erreur.
+func (s *VeridianIMAPPollerService) PollWorkspaceNow(ctx context.Context, workspaceID string, maxAge time.Duration) error {
+	ws, err := s.workspaceRepo.GetByID(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	if ws == nil {
+		return nil
+	}
+	for i := range ws.Integrations {
+		integ := &ws.Integrations[i]
+		if integ.Type != domain.IntegrationTypeIMAP || integ.IMAPSettings == nil {
+			continue
+		}
+		l := s.boxLock(ws.ID, integ.ID)
+		l.Lock()
+		s.mu.RLock()
+		last, ok := s.lastPolledAt[boxKey(ws.ID, integ.ID)]
+		s.mu.RUnlock()
+		if !ok || time.Since(last) >= maxAge {
+			s.setLastPolled(ws.ID, integ.ID, time.Now().UTC())
+			s.pollBox(ctx, ws.ID, integ.ID, integ.IMAPSettings)
+		}
+		l.Unlock()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // boxKey est la clé d'entrée lastPolledAt.

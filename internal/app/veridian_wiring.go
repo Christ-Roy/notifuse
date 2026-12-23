@@ -701,6 +701,8 @@ func (a *App) veridianInitHandlers() error {
 	// idempotent. Son enregistrement (comme le bounce-loop) garde le poller actif.
 	veridianReplyConsumer := service.NewVeridianReplyConsumer(a.veridianReplyService, a.logger)
 	a.veridianIMAPPoller.RegisterConsumer(veridianReplyConsumer)
+	// 23/12/2026 : le worker relève les boîtes juste avant une relance (réponse arrivée depuis la dernière relève).
+	queue.SetVeridianReplyProbe(a.veridianIMAPPoller)
 
 	// === Veridian patch — Mail provider choice (V48) SUPPRIMÉ 2026-05-31 ===
 	// Le pipeline "envoi via Hub Mail Gateway" (mail-provider-choice + proxy
