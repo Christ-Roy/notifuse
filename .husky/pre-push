@@ -1,4 +1,7 @@
 #!/bin/sh
+K="$HOME/veridian-cluster/scripts/pre-push-k8s.sh"
+# Palier rapide (scripts/pre-push-k8s.sh du cluster) : seul deploy/k8s change, gardes jouees et rendu vert -> on s'arrete la ; 3 = autre chose, suite complete.
+if [ -x "$K" ]; then KRC=0; "$K" "$@" || KRC=$?; [ "$KRC" = 3 ] || exit "$KRC"; fi
 # Garde-fou central Veridian (trivy, secrets, palier « rapide » de
 # scripts/ci/controles.tsv). La mécanique ne vit pas ici :
 # ~/nomad-veridian/standards/controles-portables/ — `gardes --help`.

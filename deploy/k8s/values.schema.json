@@ -1,0 +1,1193 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Valeurs du chart veridian-app",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "app": {
+   "type": "string",
+   "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+  },
+  "environnement": {
+   "enum": [
+    "prod",
+    "staging",
+    "interne"
+   ]
+  },
+  "domaine": {
+   "enum": [
+    "saas",
+    "commerce",
+    "infra",
+    "donnees",
+    "ci",
+    "interne"
+   ]
+  },
+  "image": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "depot": {
+     "type": "string"
+    },
+    "tag": {
+     "type": "string",
+     "minLength": 1,
+     "description": "TOUJOURS entre guillemets : 0e07098 sans guillemets est lu comme le nombre 0"
+    },
+    "digest": {
+     "type": "string",
+     "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+   },
+   "required": []
+  },
+  "pullSecret": {
+   "type": "string"
+  },
+  "fichiersPublics": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string"
+   }
+  },
+  "composants": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "depot": {
+        "type": "string"
+       },
+       "tag": {
+        "type": "string",
+        "minLength": 1,
+        "description": "TOUJOURS entre guillemets : 0e07098 sans guillemets est lu comme le nombre 0"
+       },
+       "digest": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+       }
+      },
+      "required": []
+     },
+     "commande": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "ports": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 65535
+      },
+      "propertyNames": {
+       "pattern": "^[a-z0-9][a-z0-9-]{0,14}$"
+      }
+     },
+     "secrets": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "env": {
+      "type": "object",
+      "additionalProperties": {
+       "type": [
+        "string",
+        "integer",
+        "number",
+        "boolean"
+       ]
+      }
+     },
+     "envSecret": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "secret": {
+         "type": "string"
+        },
+        "cle": {
+         "type": "string"
+        },
+        "facultatif": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "secret"
+       ]
+      }
+     },
+     "racineEnLecture": {
+      "type": "boolean"
+     },
+     "capacites": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "ressources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "cpu": {
+        "type": "string",
+        "pattern": "^[0-9]+m$"
+       },
+       "memoire": {
+        "type": "string",
+        "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+       },
+       "memoireMax": {
+        "type": "string",
+        "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+       }
+      },
+      "required": [
+       "cpu",
+       "memoire"
+      ]
+     },
+     "sondes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "demarrage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "http": {
+          "type": "string"
+         },
+         "commande": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "port": {
+          "type": [
+           "string",
+           "integer"
+          ]
+         },
+         "toutesLes": {
+          "type": "integer"
+         },
+         "delaiMax": {
+          "type": "integer"
+         },
+         "echecs": {
+          "type": "integer"
+         }
+        },
+        "required": []
+       },
+       "pret": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "http": {
+          "type": "string"
+         },
+         "commande": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "port": {
+          "type": [
+           "string",
+           "integer"
+          ]
+         },
+         "toutesLes": {
+          "type": "integer"
+         },
+         "delaiMax": {
+          "type": "integer"
+         },
+         "echecs": {
+          "type": "integer"
+         }
+        },
+        "required": []
+       },
+       "vie": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "http": {
+          "type": "string"
+         },
+         "commande": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "port": {
+          "type": [
+           "string",
+           "integer"
+          ]
+         },
+         "toutesLes": {
+          "type": "integer"
+         },
+         "delaiMax": {
+          "type": "integer"
+         },
+         "echecs": {
+          "type": "integer"
+         }
+        },
+        "required": []
+       }
+      },
+      "required": []
+     },
+     "tmpfs": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string",
+       "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+      }
+     },
+     "fichiers": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "fichiersSecrets": {
+      "type": "object",
+      "additionalProperties": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "secret",
+          "cles"
+         ],
+         "properties": {
+          "secret": {
+           "type": "string"
+          },
+          "cles": {
+           "type": "array",
+           "minItems": 1,
+           "items": {
+            "type": "string"
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     "videAvantArret": {
+      "type": "integer"
+     },
+     "type": {
+      "enum": [
+       "service",
+       "cron",
+       "avantDeploiement"
+      ]
+     },
+     "replicas": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "eteint": {
+      "type": "boolean"
+     },
+     "utilisateur": {
+      "type": "integer"
+     },
+     "groupe": {
+      "type": "integer"
+     },
+     "priorite": {
+      "type": "string"
+     },
+     "volumes": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "chemin": {
+         "type": "string"
+        },
+        "taille": {
+         "type": "string",
+         "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+        },
+        "classe": {
+         "type": "string"
+        },
+        "existant": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "chemin"
+       ],
+       "anyOf": [
+        {
+         "required": [
+          "taille"
+         ]
+        },
+        {
+         "required": [
+          "existant"
+         ]
+        }
+       ]
+      }
+     },
+     "init": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "image": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "depot": {
+           "type": "string"
+          },
+          "tag": {
+           "type": "string",
+           "minLength": 1,
+           "description": "TOUJOURS entre guillemets : 0e07098 sans guillemets est lu comme le nombre 0"
+          },
+          "digest": {
+           "type": "string",
+           "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+         },
+         "required": []
+        },
+        "commande": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "args": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "ports": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+         },
+         "propertyNames": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,14}$"
+         }
+        },
+        "secrets": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "env": {
+         "type": "object",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "integer",
+           "number",
+           "boolean"
+          ]
+         }
+        },
+        "envSecret": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "secret": {
+            "type": "string"
+           },
+           "cle": {
+            "type": "string"
+           },
+           "facultatif": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "secret"
+          ]
+         }
+        },
+        "racineEnLecture": {
+         "type": "boolean"
+        },
+        "capacites": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "ressources": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "cpu": {
+           "type": "string",
+           "pattern": "^[0-9]+m$"
+          },
+          "memoire": {
+           "type": "string",
+           "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+          },
+          "memoireMax": {
+           "type": "string",
+           "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+          }
+         },
+         "required": [
+          "cpu",
+          "memoire"
+         ]
+        },
+        "sondes": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "demarrage": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "http": {
+             "type": "string"
+            },
+            "commande": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "port": {
+             "type": [
+              "string",
+              "integer"
+             ]
+            },
+            "toutesLes": {
+             "type": "integer"
+            },
+            "delaiMax": {
+             "type": "integer"
+            },
+            "echecs": {
+             "type": "integer"
+            }
+           },
+           "required": []
+          },
+          "pret": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "http": {
+             "type": "string"
+            },
+            "commande": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "port": {
+             "type": [
+              "string",
+              "integer"
+             ]
+            },
+            "toutesLes": {
+             "type": "integer"
+            },
+            "delaiMax": {
+             "type": "integer"
+            },
+            "echecs": {
+             "type": "integer"
+            }
+           },
+           "required": []
+          },
+          "vie": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "http": {
+             "type": "string"
+            },
+            "commande": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "port": {
+             "type": [
+              "string",
+              "integer"
+             ]
+            },
+            "toutesLes": {
+             "type": "integer"
+            },
+            "delaiMax": {
+             "type": "integer"
+            },
+            "echecs": {
+             "type": "integer"
+            }
+           },
+           "required": []
+          }
+         },
+         "required": []
+        },
+        "tmpfs": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+         }
+        },
+        "fichiers": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "fichiersSecrets": {
+         "type": "object",
+         "additionalProperties": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "secret",
+             "cles"
+            ],
+            "properties": {
+             "secret": {
+              "type": "string"
+             },
+             "cles": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+               "type": "string"
+              }
+             }
+            }
+           }
+          ]
+         }
+        },
+        "videAvantArret": {
+         "type": "integer"
+        },
+        "nom": {
+         "type": "string"
+        },
+        "secretsDuComposant": {
+         "type": "boolean"
+        },
+        "volumesDuComposant": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "nom",
+        "ressources"
+       ]
+      }
+     },
+     "annexes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "image": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "depot": {
+           "type": "string"
+          },
+          "tag": {
+           "type": "string",
+           "minLength": 1,
+           "description": "TOUJOURS entre guillemets : 0e07098 sans guillemets est lu comme le nombre 0"
+          },
+          "digest": {
+           "type": "string",
+           "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+         },
+         "required": []
+        },
+        "commande": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "args": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "ports": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+         },
+         "propertyNames": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,14}$"
+         }
+        },
+        "secrets": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "env": {
+         "type": "object",
+         "additionalProperties": {
+          "type": [
+           "string",
+           "integer",
+           "number",
+           "boolean"
+          ]
+         }
+        },
+        "envSecret": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "secret": {
+            "type": "string"
+           },
+           "cle": {
+            "type": "string"
+           },
+           "facultatif": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "secret"
+          ]
+         }
+        },
+        "racineEnLecture": {
+         "type": "boolean"
+        },
+        "capacites": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "ressources": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "cpu": {
+           "type": "string",
+           "pattern": "^[0-9]+m$"
+          },
+          "memoire": {
+           "type": "string",
+           "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+          },
+          "memoireMax": {
+           "type": "string",
+           "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+          }
+         },
+         "required": [
+          "cpu",
+          "memoire"
+         ]
+        },
+        "sondes": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "demarrage": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "http": {
+             "type": "string"
+            },
+            "commande": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "port": {
+             "type": [
+              "string",
+              "integer"
+             ]
+            },
+            "toutesLes": {
+             "type": "integer"
+            },
+            "delaiMax": {
+             "type": "integer"
+            },
+            "echecs": {
+             "type": "integer"
+            }
+           },
+           "required": []
+          },
+          "pret": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "http": {
+             "type": "string"
+            },
+            "commande": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "port": {
+             "type": [
+              "string",
+              "integer"
+             ]
+            },
+            "toutesLes": {
+             "type": "integer"
+            },
+            "delaiMax": {
+             "type": "integer"
+            },
+            "echecs": {
+             "type": "integer"
+            }
+           },
+           "required": []
+          },
+          "vie": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "http": {
+             "type": "string"
+            },
+            "commande": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "port": {
+             "type": [
+              "string",
+              "integer"
+             ]
+            },
+            "toutesLes": {
+             "type": "integer"
+            },
+            "delaiMax": {
+             "type": "integer"
+            },
+            "echecs": {
+             "type": "integer"
+            }
+           },
+           "required": []
+          }
+         },
+         "required": []
+        },
+        "tmpfs": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+         }
+        },
+        "fichiers": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "fichiersSecrets": {
+         "type": "object",
+         "additionalProperties": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "secret",
+             "cles"
+            ],
+            "properties": {
+             "secret": {
+              "type": "string"
+             },
+             "cles": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+               "type": "string"
+              }
+             }
+            }
+           }
+          ]
+         }
+        },
+        "videAvantArret": {
+         "type": "integer"
+        },
+        "nom": {
+         "type": "string"
+        },
+        "secretsDuComposant": {
+         "type": "boolean"
+        },
+        "volumesDuComposant": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "nom",
+        "ressources"
+       ]
+      }
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "nom": {
+         "type": "string"
+        },
+        "hotes": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "regle": {
+         "type": "string"
+        },
+        "chemin": {
+         "type": "string"
+        },
+        "priorite": {
+         "type": "integer"
+        },
+        "port": {
+         "type": [
+          "string",
+          "integer"
+         ]
+        },
+        "middlewares": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "interne": {
+         "type": "boolean"
+        },
+        "sansTls": {
+         "type": "boolean"
+        },
+        "collante": {
+         "type": "boolean"
+        }
+       },
+       "required": [],
+       "anyOf": [
+        {
+         "required": [
+          "hotes"
+         ]
+        },
+        {
+         "required": [
+          "regle"
+         ]
+        }
+       ]
+      }
+     },
+     "accesDepuis": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "sorties": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "echelle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "min": {
+        "type": "integer"
+       },
+       "max": {
+        "type": "integer"
+       },
+       "cpu": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "min",
+       "max"
+      ]
+     },
+     "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "role": {
+        "type": "string"
+       },
+       "noeud": {
+        "type": "string"
+       },
+       "zonesStrictes": {
+        "type": "boolean"
+       },
+       "tolerances": {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       }
+      },
+      "required": []
+     },
+     "arretMax": {
+      "type": "integer"
+     },
+     "stableApres": {
+      "type": "integer"
+     },
+     "planification": {
+      "type": "string"
+     },
+     "essais": {
+      "type": "integer"
+     },
+     "dureeMax": {
+      "type": "integer"
+     },
+     "relance": {
+      "enum": [
+       "Never",
+       "OnFailure"
+      ]
+     },
+     "socle": {
+      "type": "boolean"
+     },
+     "droits": {
+      "type": "array",
+      "description": "ServiceAccount + Role/RoleBinding dans des namespaces NOMMES. Jamais de ClusterRole ni de joker. Le jeton n'est monte que si ce champ existe.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "namespace",
+        "regles"
+       ],
+       "properties": {
+        "namespace": {
+         "type": "string",
+         "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+        },
+        "regles": {
+         "type": "array",
+         "minItems": 1,
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "groupes",
+           "ressources",
+           "verbes"
+          ],
+          "properties": {
+           "groupes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+             "type": "string",
+             "pattern": "^[A-Za-z0-9._/-]*$"
+            }
+           },
+           "ressources": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+             "type": "string",
+             "pattern": "^[A-Za-z0-9._/-]+$"
+            }
+           },
+           "verbes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+             "enum": [
+              "get",
+              "list",
+              "watch",
+              "create",
+              "update",
+              "patch",
+              "delete",
+              "deletecollection"
+             ]
+            }
+           },
+           "noms": {
+            "type": "array",
+            "items": {
+             "type": "string",
+             "pattern": "^[A-Za-z0-9._/-]+$"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "portsNoeud": {
+      "type": "object",
+      "description": "Ports ouverts sur le noeud (Service NodePort, externalTrafficPolicy Local), TCP seulement : { <nom de port du composant>: <port fixe 30000-32767> }. Accessibles depuis le tailnet (100.64.0.0/10) et le cni0 du noeud seulement.",
+      "propertyNames": {
+       "pattern": "^[a-z0-9][a-z0-9-]{0,14}$"
+      },
+      "additionalProperties": {
+       "type": "integer",
+       "minimum": 30000,
+       "maximum": 32767
+      }
+     },
+     "recuperation": {
+      "type": "boolean",
+      "description": "Compute recupere : etiquette veridian.site/recuperation sur le pod et priorityClassName veridian-lot (prive en premier quand un noeud manque de place)."
+     }
+    },
+    "required": [
+     "utilisateur",
+     "ressources"
+    ]
+   },
+   "minProperties": 1
+  },
+  "global": {
+   "type": "object"
+  },
+  "middlewares": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "minProperties": 1,
+    "maxProperties": 1
+   }
+  },
+  "veridian-lib": {
+   "type": "object",
+   "description": "Reserve par Helm a la bibliotheque de rendu (dependance) ; ne rien y mettre."
+  }
+ },
+ "required": [
+  "app",
+  "environnement",
+  "domaine",
+  "composants"
+ ]
+}

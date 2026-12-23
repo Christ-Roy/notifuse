@@ -1,0 +1,22 @@
+name: k8s (rendu et validation)
+# Rougit sur une valeur fausse, avant tout deploiement : helm lint, rendu de chaque environnement, schema Kubernetes (kubeconform).
+# Genere par scripts/chart-depot.sh du depot veridian-cluster (ne pas modifier a la main).
+on:
+  pull_request: { paths: ['deploy/k8s/**'] }
+  push: { branches: [main], paths: ['deploy/k8s/**'] }
+permissions: { contents: read }
+jobs:
+  rendu:
+    runs-on: [self-hosted, veridian-jit]   # jamais un runner heberge par GitHub (loi 7)
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: helm lint, rendu, kubeconform
+        run: |
+          set -euo pipefail
+          for o in helm kubeconform; do command -v $o >/dev/null || { echo "::error::$o absent de l'image du runner ARC"; exit 1; }; done
+          cd deploy/k8s
+          for e in valeurs-*.yaml; do
+            helm lint . -f valeurs.yaml -f "$e"
+            helm template x . -n x -f valeurs.yaml -f "$e" | kubeconform -strict -ignore-missing-schemas -summary
+          done

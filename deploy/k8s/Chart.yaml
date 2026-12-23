@@ -1,0 +1,7 @@
+apiVersion: v2
+name: notifuse
+description: "Deploiement k3s de notifuse, rendu par la bibliotheque veridian-lib. Valeurs, dans l'ordre, valeurs.yaml puis valeurs-ENV.yaml."
+type: application
+version: 1.0.0
+dependencies:
+  - { name: veridian-lib, version: 1.2.0, repository: "" }   # archive vendorisee dans charts/ : ni registre ni jeton (scripts/chart-depot.sh du cluster la remet a jour)
