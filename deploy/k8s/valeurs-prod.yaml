@@ -9,6 +9,9 @@ image:
 composants:
   notifuse:
     ports: { boxsmtp: 5465 }   # prod seulement (boîtes louées, fiche 84)
+    # Ports de nœud (NodePort, externalTrafficPolicy Local, tailnet seul) : les entrées Nomad (notifuse-mx-entree,
+    # notifuse-smtp-entree, routes TCP IMAP et boxsmtp) y visent les pods par des lignes `server` fixes (COURRIER.md).
+    portsNoeud: { mx: 30025, imap: 30143, boxsmtp: 30465, smtp: 30587 }
     sondes:
       # Nomad : selfheal /health, 6 échecs de 15 s = 90 s (verrou des bases d'espace, fiche 50). Prod seulement.
       vie: { http: /health, toutesLes: 15, delaiMax: 5, echecs: 6 }
