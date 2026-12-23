@@ -7,7 +7,7 @@ on:
 permissions: { contents: read }
 jobs:
   rendu:
-    # garde fork : une PR venue d'un fork ne s'exécute jamais sur nos runners
+    # garde fork : une PR venue d'un fork ne s'execute jamais sur nos runners (23/12 : un rejeu du script la retirait sur notifuse)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, veridian-jit]   # jamais un runner heberge par GitHub (loi 7)
     timeout-minutes: 10
