@@ -106,6 +106,7 @@ func TestPortes_ToutAjoutDHumainEstConnu(t *testing.T) {
 		"internal/http/workspace_handler.go AcceptInvitation":                   "POST fermé par ce module",
 		"internal/repository/user_postgres.go INSERT INTO users":                "dépôt",
 		"internal/repository/workspace_postgres.go INSERT INTO user_workspaces": "dépôt",
+		"internal/veridian/wsadmin/wsadmin.go INSERT INTO user_workspaces":     "grant --reinstate, route signée par le Hub, seulement un admin déjà désigné par le Hub (fiche 95)",
 		"internal/database/init.go INSERT INTO users":                           "compte racine au premier démarrage",
 	}
 	root := repoRoot(t)
