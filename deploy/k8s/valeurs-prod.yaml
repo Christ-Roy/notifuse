@@ -64,9 +64,9 @@ composants:
       VERIDIAN_MX_PROXY_PROTOCOL: true
       # IP de confiance pour le PROXY v2 : ICI L'IP VUE PAR NOTIFUSE SUR NOMAD (HAProxy sur ovh-prod). À RECALER avant la bascule.
       # Vide = n'importe quel pair du réseau peut annoncer une adresse client (fiche 29, mesuré le 26/11).
-      VERIDIAN_MX_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32
-      VERIDIAN_IMAP_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32
-      VERIDIAN_BOX_SMTP_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32
+      VERIDIAN_MX_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32,10.42.3.1/32
+      VERIDIAN_IMAP_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32,10.42.3.1/32
+      VERIDIAN_BOX_SMTP_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32,10.42.3.1/32
       # Tailnet : bastion et app-01 autorisés pour les intégrations IMAP et SMTP seulement (fiche 67). À recaler.
       NOTIFUSE_TRUSTED_INTERNAL_HOSTS: 100.108.136.89,100.81.160.83
       NOTIFUSE_WEBHOOK_TRUSTED_HOSTS: bridge.staging.veridian.site

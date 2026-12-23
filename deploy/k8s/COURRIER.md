@@ -72,3 +72,14 @@ ne la lisent que si la source est dans leur liste de confiance :
 3. Le 587 tailnet : une entrée qui pointe sur le Service `notifuse-smtp` de k3s (TCP brut, sans PROXY).
 4. Le certificat de Traefik pour `imap.veridian.site`, `smtp.veridian.site` et `track.agences-veridian.fr`, et le `TLSStore`.
 5. Une preuve de bout en bout sur le courrier réel : une boîte de test, un MTA externe, l'IP réelle vue par l'application.
+
+## Branchement de l'entrée Nomad sur k3s (infra, 23/12)
+- NodePort en `externalTrafficPolicy: Local`, joignable sur le tailnet seulement (fermé au public, prouvé par l'infra). Ports
+  réservés : **30025** mx, **30143** imap, **30465** boxsmtp, **30587** smtp. Le chart les recevra par `portsNoeud`.
+- L'entrée `notifuse-mx-entree` (Nomad, ovh-prod) reçoit des lignes `server` fixes vers app-01 et ovh-prod, avec `send-proxy-v2`
+  et le même tcp-check 220/221.
+- Source vue par le pod, mesurée par l'infra : `100.88.202.29` si l'entrée vise un pod d'app-01, `10.42.3.1` si elle vise un pod
+  d'ovh-prod. `10.42.3.1/32` est donc ajouté aux trois listes `*_TRUSTED_PROXIES`, et rien de plus large : jamais `10.42.0.0/16`, sinon
+  n'importe quel pod pourrait forger un en-tête PROXY.
+- Preuve après bascule : un mail de test vers une boîte louée, reçu ; et dans les journaux de Mail, l'IP réelle de l'expéditeur,
+  pas celle du nœud.
