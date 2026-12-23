@@ -32,6 +32,8 @@ composants:
     env:
       ENVIRONMENT: production
       DEPLOY_ENV: prod
+      # Classifieur ODH : Service du cluster (Nomad : IP tailnet en dur dans la Variable, 23/12). Jeton inchange (secret).
+      CLASSIFIEUR_URL: http://veridian-classifieur.veridian-classifieur.svc:8080
       API_ENDPOINT: https://notifuse.app.veridian.site
       # Base : pg-saas. Cible k3s : notifuse-pg.bases.svc:5432 (un nom par app, l infra le fait pointer vers Nomad puis k3s). Voir BASES.md.
       # Aujourd'hui (Nomad) : 172.26.64.1:15432. Ne pas basculer sans le contrôle de BASES.md.
@@ -94,7 +96,6 @@ composants:
       VERIDIAN_OIDC_CLIENT_SECRET: { secret: notifuse-app, cle: VERIDIAN_OIDC_CLIENT_SECRET, facultatif: true }
       HUB_MAIL_CLIENT_ID: { secret: notifuse-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_ID, facultatif: true }
       HUB_MAIL_CLIENT_SECRET: { secret: notifuse-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_SECRET, facultatif: true }
-      CLASSIFIEUR_URL: { secret: notifuse-app, cle: CLASSIFIEUR_URL, facultatif: true }
       CLASSIFIEUR_TOKEN: { secret: notifuse-app, cle: CLASSIFIEUR_TOKEN, facultatif: true }
     # Certificat de l'AC de pg-saas (aucun secret) : Secret `pg-saas-ca`, clé ca.crt, monté en /ac.
     fichiersSecrets: { /ac: pg-saas-ca }
