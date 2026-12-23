@@ -33,8 +33,6 @@ composants:
       # AUCUN ENVOI REEL depuis le staging (23/12) : le SMTP serveur est le puits de l'annexe smtp-sink (127.0.0.1:1025), qui n'ecrit que dans ses journaux.
       SMTP_HOST: 127.0.0.1
       SMTP_PORT: 1025
-      SMTP_USERNAME: staging
-      SMTP_PASSWORD: staging
       DB_MAX_CONNECTIONS: 250
       DB_MAX_CONNECTIONS_PER_DB: 3
       VERIDIAN_MX_HOST: mx-staging.veridian.site
