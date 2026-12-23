@@ -3,7 +3,8 @@
 //	POST /api/hub/workspace-admins                 {workspace_id,hub_user_id,action,actor_hub_user_id,reason,reinstate}
 //	GET  /api/hub/workspace-admins?workspace_id=X   membres humains, rôle et désignation
 //
-// La personne est son hub_user_id, jamais une adresse. Rien n'est créé ni ajouté : elle doit déjà être membre. Un propriétaire n'est jamais touché :
+// La personne est son hub_user_id, jamais une adresse. Elle doit déjà être membre, sauf réintégration explicite (`reinstate`) d'un admin retiré dont
+// la désignation est au registre : son appartenance est recréée, comme admin (23/12/2026). Un propriétaire n'est jamais touché :
 // sa désignation est notée et ne prend effet que s'il cède la propriété. Une personne retirée ne revient que sur `reinstate` explicite. Chaque
 // décision, refus compris, est journalisée.
 package wsadmin
@@ -148,7 +149,28 @@ func decide(ctx context.Context, tx *sql.Tx, q Request) (Result, error) {
 			return res, errWithdrawn
 		}
 		if !member {
-			return res, errNotMember
+			// 23/12/2026 : un admin retiré de l'espace (remove-member) ne pouvait plus revenir. attach-member et restore-member
+			// refusent une désignation retirée, grant --reinstate exigeait l'appartenance : une boucle. La réintégration explicite
+			// d'une personne dont la désignation est au registre recrée donc son appartenance, comme admin, dans cette transaction
+			// et sous cette ligne de journal. Une personne jamais désignée ne gagne rien ici : pas de ligne créée.
+			if !(q.Reinstate && known) {
+				return res, errNotMember
+			}
+			perms, err := json.Marshal(domain.FullPermissions)
+			if err != nil {
+				return res, err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO user_workspaces (user_id, workspace_id, role, permissions, created_at, updated_at)
+				VALUES ($1,$2,$3,$4,NOW(),NOW())`, userID, q.WorkspaceID, domain.VeridianRoleAdmin, string(perms)); err != nil {
+				return res, err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE veridian_workspace_admins SET granted_at = NOW(), revoked_at = NULL
+				WHERE workspace_id = $1 AND user_id = $2`, q.WorkspaceID, userID); err != nil {
+				return res, err
+			}
+			res.RoleAfter = domain.VeridianRoleAdmin
+			res.Changed = true
+			return res, nil
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_workspace_admins (workspace_id, user_id) VALUES ($1,$2)
 			ON CONFLICT (workspace_id, user_id) DO UPDATE SET granted_at = NOW(), revoked_at = NULL

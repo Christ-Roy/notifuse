@@ -30,3 +30,11 @@ seul `reinstate: true` (geste humain) redonne admin. Registre illisible : on n'a
 `notifuse-admin workspace-admins:grant|revoke|list` (simulation sans `--yes`). Le jeton opérateur d'un espace prend notre propriétaire, puis notre admin,
 le compte d'un client en dernier recours. `python3 scripts/e2e/role-admin.py [--prod]` : matrice réelle propriétaire / admin / membre, espace jetable.
 L'image précédente lit `admin` comme un membre à tous droits : revenir en arrière est sûr.
+
+## Réintégrer un admin retiré de l'espace (23/12/2026)
+Un admin retiré de l'espace (`remove-member`) ne pouvait plus revenir : `attach-member` et `restore-member` refusent une désignation
+retirée (`admin_withdrawn`), et `grant --reinstate` exigeait l'appartenance (`not_a_member`). C'était une boucle, vue en prod sur l'espace `truy`.
+Désormais, `workspace-admins:grant <espace> --hub-user-id <p> --reinstate --yes` recrée l'appartenance comme admin, tous droits,
+dans la même transaction et sous la même ligne de journal. La condition : la désignation de la personne doit être au registre
+(`veridian_workspace_admins`). Une personne jamais désignée reste refusée (`not_a_member`, aucune ligne créée).
+Test : `TestGrant_Reinstate_RecreeLAppartenanceDUnAdminRetire`, vu rouge sous sabotage.

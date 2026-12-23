@@ -220,11 +220,6 @@ func TestGrant_Retire_NeRevientQueSurReinstate(t *testing.T) {
 	assert.Equal(t, 409, code)
 	assert.Equal(t, "admin_withdrawn", got)
 
-	code, _, got = f.post(ws, hubMember, "grant", true)
-	assert.Equal(t, 404, code, "reinstate sans appartenance : rien à rétablir")
-	assert.Equal(t, "not_a_member", got)
-	assert.Equal(t, "", f.role(t, 2, ws), "jamais de ligne créée")
-
 	_, err = f.db.Exec(`INSERT INTO user_workspaces (user_id,workspace_id,role,permissions,created_at,updated_at) VALUES ($1,$2,'member','{}',NOW(),NOW())`, uid(2), ws)
 	require.NoError(t, err)
 
@@ -426,8 +421,7 @@ func TestGet_RelitLesRoles(t *testing.T) {
 	assert.True(t, m.AdminWithdrawn)
 	assert.False(t, m.AdminGranted)
 
-	// rétrogradé : retiré
-	f.post(ws, hubMember, "grant", true) // 404 : toujours pas membre
+	// ré-ajouté comme simple membre (la réintégration explicite est couverte par TestGrant_Reinstate_RecreeLAppartenanceDUnAdminRetire)
 	_, err = f.db.Exec(`INSERT INTO user_workspaces (user_id,workspace_id,role,permissions,created_at,updated_at) VALUES ($1,$2,'member','{}',NOW(),NOW())`, uid(2), ws)
 	require.NoError(t, err)
 	_, ms = f.list(t, ws)
@@ -446,4 +440,44 @@ func TestValidActor(t *testing.T) {
 	} {
 		assert.Equal(t, ok, validActor(a) == nil, a)
 	}
+}
+
+// 23/12/2026 : un admin retiré de l'espace (remove-member) ne revenait plus. attach-member et restore-member refusent une désignation retirée
+// (admin_withdrawn), grant --reinstate exigeait l'appartenance (not_a_member) : une boucle, vue en prod sur l'espace truy. La réintégration
+// explicite recrée l'appartenance d'une personne dont la désignation est au registre, et d'elle seule ; chaque décision reste journalisée.
+func TestGrant_Reinstate_RecreeLAppartenanceDUnAdminRetire(t *testing.T) {
+	f := newFixture(t)
+	code, _, _ := f.post(ws, hubMember, "grant", false)
+	require.Equal(t, 200, code)
+	code, _, _ = f.post(ws, hubMember, "revoke", false)
+	require.Equal(t, 200, code)
+	_, err := f.db.Exec(`DELETE FROM user_workspaces WHERE user_id=$1 AND workspace_id=$2`, uid(2), ws) // remove-member
+	require.NoError(t, err)
+
+	code, _, got := f.post(ws, hubMember, "grant", false)
+	assert.Equal(t, 409, code, "sans reinstate, un retrait reste un retrait")
+	assert.Equal(t, "admin_withdrawn", got)
+	assert.Equal(t, "", f.role(t, 2, ws))
+
+	code, res, _ := f.post(ws, hubMember, "grant", true)
+	require.Equal(t, 200, code, "la réintégration explicite défait la boucle")
+	assert.True(t, res.Changed)
+	assert.Equal(t, "", res.RoleBefore)
+	assert.Equal(t, "admin", res.RoleAfter)
+	assert.Equal(t, "admin", f.role(t, 2, ws))
+	var perms string
+	require.NoError(t, f.db.QueryRow(`SELECT permissions::text FROM user_workspaces WHERE user_id=$1 AND workspace_id=$2`, uid(2), ws).Scan(&perms))
+	assert.Contains(t, perms, `"contacts"`, "un admin réintégré a tous les droits")
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM veridian_workspace_admins WHERE workspace_id=$1 AND user_id=$2 AND revoked_at IS NULL`, ws, uid(2)))
+	assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM veridian_workspace_admin_events WHERE hub_user_id=$1 AND action='grant' AND reinstate AND result='ok'`, hubMember))
+
+	code, res, _ = f.post(ws, hubMember, "grant", true)
+	require.Equal(t, 200, code)
+	assert.False(t, res.Changed, "rejouée, la réintégration ne change plus rien")
+
+	// Une personne jamais désignée n'entre pas par cette porte, même avec reinstate.
+	code, _, got = f.post(ws, hubOther, "grant", true)
+	assert.Equal(t, 404, code)
+	assert.Equal(t, "not_a_member", got)
+	assert.Equal(t, "", f.role(t, 3, ws), "jamais de ligne créée pour elle")
 }
