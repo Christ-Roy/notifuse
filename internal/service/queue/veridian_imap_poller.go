@@ -61,6 +61,8 @@ const (
 	// imapMarkSeenTimeout : budget propre du marquage, pour qu'un rapatriement lent
 	// n'empêche pas d'acquitter ce qui a été traité (sinon double traitement).
 	imapMarkSeenTimeout = 15 * time.Second
+	// imapFilterUnseenTimeout : budget propre de l'écart des UID déjà vus en base (indépendant du budget IMAP).
+	imapFilterUnseenTimeout = 15 * time.Second
 )
 
 // VeridianIMAPPollerService poll les boîtes IMAP configurées et dispatche les
@@ -268,11 +270,14 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	}
 
 	ctx, cancel := context.WithTimeout(parentCtx, imapPerBoxFetchTimeout)
+	start := time.Now()
+	// elapsed : durée écoulée du cycle dans chaque journal d'échec, pour savoir quelle étape a mangé le budget.
+	elapsed := func() int64 { return time.Since(start).Milliseconds() }
 	defer cancel()
 
 	client, err := s.dialer.Dial(ctx, settings)
 	if err != nil {
-		log.WithField("error", err.Error()).Warn("VeridianIMAPPoller: dial failed, skipping box")
+		log.WithFields(map[string]interface{}{"error": err.Error(), "elapsed_ms": elapsed()}).Warn("VeridianIMAPPoller: dial failed, skipping box")
 		return
 	}
 	defer func() {
@@ -290,7 +295,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	// passaient AVANT le filtre et épuisaient le budget de la boîte.
 	uids, err := client.SearchSince(ctx, since)
 	if err != nil {
-		log.WithField("error", err.Error()).Warn("VeridianIMAPPoller: fetch failed, skipping box")
+		log.WithFields(map[string]interface{}{"error": err.Error(), "elapsed_ms": elapsed()}).Warn("VeridianIMAPPoller: fetch failed, skipping box")
 		return
 	}
 	if len(uids) == 0 {
@@ -300,10 +305,14 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 		uids = uids[len(uids)-maxIMAPSearchUIDs:]
 	}
 
-	unseen, err := s.uidSeenRepo.FilterUnseen(ctx, workspaceID, integrationID, folder, uidValidity, uids)
+	// Budget propre pour la base (23/12/2026, sirpe à 14:23:53Z : « query seen uids: context deadline exceeded » même
+	// après le correctif) : une connexion ou une recherche IMAP lente ne doit pas laisser la requête sans délai.
+	filterCtx, cancelFilter := context.WithTimeout(parentCtx, imapFilterUnseenTimeout)
+	unseen, err := s.uidSeenRepo.FilterUnseen(filterCtx, workspaceID, integrationID, folder, uidValidity, uids)
+	cancelFilter()
 	if err != nil {
 		// On préfère ne rien dispatcher que risquer un double-traitement.
-		log.WithField("error", err.Error()).Warn("VeridianIMAPPoller: filter unseen failed, skipping box")
+		log.WithFields(map[string]interface{}{"error": err.Error(), "elapsed_ms": elapsed()}).Warn("VeridianIMAPPoller: filter unseen failed, skipping box")
 		return
 	}
 	if len(unseen) == 0 {
@@ -317,7 +326,7 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 
 	messages, err := client.FetchUIDs(ctx, batch)
 	if err != nil {
-		log.WithField("error", err.Error()).Warn("VeridianIMAPPoller: fetch failed, skipping box")
+		log.WithFields(map[string]interface{}{"error": err.Error(), "elapsed_ms": elapsed()}).Warn("VeridianIMAPPoller: fetch failed, skipping box")
 		return
 	}
 	unseenSet := make(map[uint32]struct{}, len(batch))

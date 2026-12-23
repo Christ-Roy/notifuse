@@ -575,3 +575,29 @@ func TestVeridianIMAPPoller_FetchUIDsFailureMarksNothing(t *testing.T) {
 	p.runOnce(context.Background())
 	assert.Equal(t, 0, c.count())
 }
+
+// 23/12/2026 (sirpe, 14:23:53Z) : l'écart des UID vus a son propre budget, il ne vit plus sur le reste du budget IMAP
+// de la boîte (60 s). Le contexte reçu par FilterUnseen expire au plus tard dans imapFilterUnseenTimeout.
+func TestVeridianIMAPPoller_FilterUnseenOwnTimeout(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	log := newTestLogger(ctrl)
+	wsRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+	ws := imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())
+	wsRepo.EXPECT().List(gomock.Any()).Return([]*domain.Workspace{ws}, nil)
+	client := &fakeIMAPClient{uidValidity: 7, messages: []*domain.VeridianIMAPMessage{{UID: 10}}}
+	var deadline time.Time
+	uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(7), []uint32{10}).
+		DoAndReturn(func(ctx context.Context, _, _, _ string, _ uint32, _ []uint32) ([]uint32, error) {
+			deadline, _ = ctx.Deadline()
+			return nil, nil
+		})
+	p := NewVeridianIMAPPollerService(wsRepo, uidRepo, log, 0, 0)
+	p.dialer = &fakeIMAPDialer{client: client}
+	p.RegisterConsumer(&recordingConsumer{name: "c"})
+	before := time.Now()
+	p.runOnce(context.Background())
+	require.False(t, deadline.IsZero(), "FilterUnseen doit recevoir un délai")
+	assert.LessOrEqual(t, deadline.Sub(before), imapFilterUnseenTimeout+time.Second, "budget propre, pas le reste des 60 s de la boîte")
+}
