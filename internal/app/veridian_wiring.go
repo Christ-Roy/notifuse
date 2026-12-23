@@ -25,6 +25,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/boxaccess"
 	boxaccessmod "github.com/Notifuse/notifuse/internal/veridian/boxaccess/module"
 	"github.com/Notifuse/notifuse/internal/veridian/boxsend"
+	"github.com/Notifuse/notifuse/internal/veridian/dbpool"
 	"github.com/Notifuse/notifuse/internal/veridian/hubapi"
 	"github.com/Notifuse/notifuse/internal/veridian/hubmail"
 	"github.com/Notifuse/notifuse/internal/veridian/hubsignin"
@@ -57,6 +58,10 @@ import (
 func WireVeridian(a *App) error {
 	// Clés des sceaux (liens de suivi, appels du planificateur), dérivées du secret de l'instance (fiche 113).
 	sceau.Poser(a.config.Security.SecretKey)
+	// Pool système à 10 au moins, pris dans DB_MAX_CONNECTIONS (internal/veridian/dbpool, 23/12).
+	if n := dbpool.Appliquer(a.db, a.config.Database.MaxConnections); n > 0 && a.logger != nil {
+		a.logger.WithField("system_pool", n).Info("Pool de la base système réglé")
+	}
 	if err := a.veridianInitHandlers(); err != nil {
 		return err
 	}

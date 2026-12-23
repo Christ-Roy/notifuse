@@ -125,6 +125,7 @@ func TestVeridianEmailProfileOverviewRepository_GetDueStock(t *testing.T) {
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil)
 	until := time.Date(2026, 10, 8, 17, 0, 0, 0, time.UTC)
+	expectDueStockFingerprint(mock, "e1")
 	// Même prédicat « dû » que FetchPending, sans les entrées en pause, plus les séquences.
 	mock.ExpectQuery(`(?s)FROM email_queue q.*q\.status = 'pending'.*q\.status = 'failed' AND q\.attempts < q\.max_attempts.*q\.status = 'processing'.*next_retry_at IS NULL OR q\.next_retry_at < \$1.*UNION ALL.*FROM contact_automations ca.*a\.status = 'live'.*IN \('email', 'delay'\)`).
 		WithArgs(until).
@@ -150,8 +151,119 @@ func TestVeridianEmailProfileOverviewRepository_GetDueStockPropagatesErrors(t *t
 	defer ctrl.Finish()
 	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil)
-	mock.ExpectQuery(`FROM email_queue`).WillReturnError(assert.AnError)
+	expectDueStockFingerprint(mock, "e1")
+	mock.ExpectQuery(`FROM email_queue q`).WillReturnError(assert.AnError)
 	_, err := NewVeridianEmailProfileOverviewRepository(workspaceRepo).GetDueStock(context.Background(), "ws1", time.Now())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "due stock")
+}
+
+const dueStockHeavySQL = `(?s)FROM email_queue q.*UNION ALL.*FROM contact_automations ca`
+
+func expectDueStockFingerprint(mock sqlmock.Sqlmock, value string) {
+	mock.ExpectQuery(`veridian_due_stock_empreinte`).
+		WillReturnRows(sqlmock.NewRows([]string{"fp"}).AddRow(value))
+}
+
+func expectDueStockHeavy(mock sqlmock.Sqlmock, n int) {
+	mock.ExpectQuery(dueStockHeavySQL).
+		WillReturnRows(sqlmock.NewRows([]string{"tag", "domain", "n"}).AddRow("ovh", "client.fr", n))
+}
+
+// Le stock dû se relit en cache tant que rien n'a bougé : le second appel ne relance pas la requête
+// lourde (23/12 : ~250 ms par appel sur greenbeamcraft).
+func TestVeridianEmailProfileOverviewRepository_GetDueStockCacheSansChangement(t *testing.T) {
+	db, mock, cleanup := setupMockDB(t)
+	defer cleanup()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil).Times(2)
+	until := time.Date(2026, 10, 8, 22, 0, 0, 0, time.UTC)
+	expectDueStockFingerprint(mock, "e1")
+	expectDueStockHeavy(mock, 3)
+	expectDueStockFingerprint(mock, "e1")
+	repo := NewVeridianEmailProfileOverviewRepository(workspaceRepo)
+	first, err := repo.GetDueStock(context.Background(), "ws1", until)
+	require.NoError(t, err)
+	second, err := repo.GetDueStock(context.Background(), "ws1", until)
+	require.NoError(t, err)
+	assert.Equal(t, first, second)
+	assert.NoError(t, mock.ExpectationsWereMet(), "le second appel ne doit lire que l'empreinte")
+}
+
+// Une action de l'utilisateur (diffusion lancée, contact inscrit, pause) change l'empreinte : le
+// calcul repart tout de suite, l'écran ne montre pas un stock d'avant l'action.
+func TestVeridianEmailProfileOverviewRepository_GetDueStockRecalculeApresAction(t *testing.T) {
+	db, mock, cleanup := setupMockDB(t)
+	defer cleanup()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil).Times(2)
+	until := time.Date(2026, 10, 8, 22, 0, 0, 0, time.UTC)
+	expectDueStockFingerprint(mock, "e1")
+	expectDueStockHeavy(mock, 3)
+	expectDueStockFingerprint(mock, "e2")
+	expectDueStockHeavy(mock, 40)
+	repo := NewVeridianEmailProfileOverviewRepository(workspaceRepo)
+	_, err := repo.GetDueStock(context.Background(), "ws1", until)
+	require.NoError(t, err)
+	rows, err := repo.GetDueStock(context.Background(), "ws1", until)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, 40, rows[0].Count)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Au-delà de 30 s, ou pour un autre horizon, le cache ne sert pas, même sans changement visible.
+func TestVeridianEmailProfileOverviewRepository_GetDueStockCacheExpire(t *testing.T) {
+	db, mock, cleanup := setupMockDB(t)
+	defer cleanup()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil).Times(3)
+	until := time.Date(2026, 10, 8, 22, 0, 0, 0, time.UTC)
+	clock := time.Date(2026, 10, 8, 10, 0, 0, 0, time.UTC)
+	repo := NewVeridianEmailProfileOverviewRepository(workspaceRepo).(*veridianEmailProfileOverviewRepository)
+	repo.now = func() time.Time { return clock }
+	expectDueStockFingerprint(mock, "e1")
+	expectDueStockHeavy(mock, 3)
+	_, err := repo.GetDueStock(context.Background(), "ws1", until)
+	require.NoError(t, err)
+	clock = clock.Add(veridianDueStockCacheTTL)
+	expectDueStockFingerprint(mock, "e1")
+	expectDueStockHeavy(mock, 4)
+	rows, err := repo.GetDueStock(context.Background(), "ws1", until)
+	require.NoError(t, err)
+	assert.Equal(t, 4, rows[0].Count, "30 s écoulées : recalcul")
+	expectDueStockFingerprint(mock, "e1")
+	expectDueStockHeavy(mock, 5)
+	rows, err = repo.GetDueStock(context.Background(), "ws1", until.Add(24*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, 5, rows[0].Count, "autre horizon (jour suivant) : recalcul")
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Une empreinte illisible ne bloque rien : le calcul complet fait foi et rien n'est gardé.
+func TestVeridianEmailProfileOverviewRepository_GetDueStockSansEmpreinte(t *testing.T) {
+	db, mock, cleanup := setupMockDB(t)
+	defer cleanup()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws1").Return(db, nil).Times(2)
+	until := time.Date(2026, 10, 8, 22, 0, 0, 0, time.UTC)
+	repo := NewVeridianEmailProfileOverviewRepository(workspaceRepo)
+	mock.ExpectQuery(`veridian_due_stock_empreinte`).WillReturnError(assert.AnError)
+	expectDueStockHeavy(mock, 3)
+	mock.ExpectQuery(`veridian_due_stock_empreinte`).WillReturnError(assert.AnError)
+	expectDueStockHeavy(mock, 6)
+	_, err := repo.GetDueStock(context.Background(), "ws1", until)
+	require.NoError(t, err)
+	rows, err := repo.GetDueStock(context.Background(), "ws1", until)
+	require.NoError(t, err)
+	assert.Equal(t, 6, rows[0].Count)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }

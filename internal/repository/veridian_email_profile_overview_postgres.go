@@ -2,17 +2,52 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 )
 
-type veridianEmailProfileOverviewRepository struct{ workspaceRepo domain.WorkspaceRepository }
+type veridianEmailProfileOverviewRepository struct {
+	workspaceRepo domain.WorkspaceRepository
+
+	// Cache du stock dû (23/12/2026) : la requête coûte ~250 ms sur un gros espace (parcours de la
+	// file joint aux contacts). Un résultat ne resert que si l'empreinte des tables lues n'a pas
+	// bougé ET qu'il a moins de veridianDueStockCacheTTL. Une action de l'utilisateur (diffusion,
+	// inscription, pause, sortie, automation modifiée, réponse) change l'empreinte : l'écran se
+	// recalcule tout de suite, sur n'importe quel exemplaire, puisque l'empreinte vit en base.
+	dueMu    sync.Mutex
+	dueCache map[string]veridianDueStockEntry
+	now      func() time.Time
+}
+
+const veridianDueStockCacheTTL = 30 * time.Second
+
+type veridianDueStockEntry struct {
+	until       time.Time
+	fingerprint string
+	at          time.Time
+	rows        []domain.VeridianStockRow
+}
 
 func NewVeridianEmailProfileOverviewRepository(repo domain.WorkspaceRepository) domain.VeridianEmailProfileOverviewRepository {
-	return &veridianEmailProfileOverviewRepository{workspaceRepo: repo}
+	return &veridianEmailProfileOverviewRepository{workspaceRepo: repo, dueCache: map[string]veridianDueStockEntry{}, now: time.Now}
 }
+
+// veridianDueStockFingerprintSQL : une lecture de quelques ms (agrégats sans jointure) qui change dès
+// qu'une ligne lue par GetDueStock est ajoutée, retirée ou modifiée par une action : file (nombre et
+// dernière modification), séquences (nombre, actives, dernière entrée, dernière échéance),
+// automations (dernière modification), réponses (nombre).
+const veridianDueStockFingerprintSQL = `
+		SELECT /* veridian_due_stock_empreinte */
+		  (SELECT count(*)::text || '/' || COALESCE(max(updated_at)::text, '') FROM email_queue) || '|' ||
+		  (SELECT count(*)::text || '/' || count(*) FILTER (WHERE status = 'active')::text || '/' ||
+		          COALESCE(max(entered_at)::text, '') || '/' || COALESCE(max(scheduled_at)::text, '') FROM contact_automations) || '|' ||
+		  (SELECT count(*)::text || '/' || COALESCE(max(updated_at)::text, '') FROM automations) || '|' ||
+		  (SELECT count(*)::text FROM veridian_contact_reply)
+	`
 
 // GetPlanObservations lit, en lecture seule, les deux sources que consulte le
 // worker pour ses plafonds du jour : message_history (même filtre que les
@@ -119,6 +154,59 @@ func (r *veridianEmailProfileOverviewRepository) GetDueStock(ctx context.Context
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
+	// Empreinte illisible : pas de cache pour cet appel, le calcul complet fait foi.
+	var fingerprint string
+	cacheable := db.QueryRowContext(ctx, veridianDueStockFingerprintSQL).Scan(&fingerprint) == nil
+	if cacheable {
+		if rows, ok := r.cachedDueStock(workspaceID, until, fingerprint); ok {
+			return rows, nil
+		}
+	}
+	out, err := queryVeridianDueStock(ctx, db, until)
+	if err != nil {
+		return nil, err
+	}
+	if cacheable {
+		r.storeDueStock(workspaceID, until, fingerprint, out)
+	}
+	return out, nil
+}
+
+func (r *veridianEmailProfileOverviewRepository) clock() time.Time {
+	if r.now == nil {
+		return time.Now()
+	}
+	return r.now()
+}
+
+func (r *veridianEmailProfileOverviewRepository) cachedDueStock(workspaceID string, until time.Time, fingerprint string) ([]domain.VeridianStockRow, bool) {
+	r.dueMu.Lock()
+	defer r.dueMu.Unlock()
+	e, ok := r.dueCache[workspaceID]
+	if !ok || !e.until.Equal(until) || e.fingerprint != fingerprint || r.clock().Sub(e.at) >= veridianDueStockCacheTTL {
+		return nil, false
+	}
+	return append([]domain.VeridianStockRow(nil), e.rows...), true
+}
+
+func (r *veridianEmailProfileOverviewRepository) storeDueStock(workspaceID string, until time.Time, fingerprint string, rows []domain.VeridianStockRow) {
+	r.dueMu.Lock()
+	defer r.dueMu.Unlock()
+	if r.dueCache == nil {
+		r.dueCache = map[string]veridianDueStockEntry{}
+	}
+	now := r.clock()
+	for ws, e := range r.dueCache { // borne : un espace supprimé ne reste pas en mémoire
+		if now.Sub(e.at) >= veridianDueStockCacheTTL {
+			delete(r.dueCache, ws)
+		}
+	}
+	r.dueCache[workspaceID] = veridianDueStockEntry{until: until, fingerprint: fingerprint, at: now, rows: append([]domain.VeridianStockRow(nil), rows...)}
+}
+
+func queryVeridianDueStock(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...interface{}) (*sql.Rows, error)
+}, until time.Time) ([]domain.VeridianStockRow, error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT COALESCE(NULLIF(q.payload->>'veridian_provider_class', ''), NULLIF(lower(c.custom_string_5), ''), ''),
 		       lower(split_part(q.contact_email, '@', 2)), COUNT(*)
