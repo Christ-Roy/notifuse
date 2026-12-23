@@ -1069,6 +1069,15 @@
        "OnFailure"
       ]
      },
+     "recharger": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "minItems": 1,
+      "description": "Secrets dont un changement renouvelle les pods (Reloader). Deux exemplaires au moins, jamais pg-saas-ca. Sans effet avec une bibliotheque < 1.4.0"
+     },
      "socle": {
       "type": "boolean"
      },

@@ -8,6 +8,7 @@ image:
 
 composants:
   notifuse:
+    recharger: [notifuse-app, notifuse-pg]   # Reloader : pods renouveles un par un si un de ces Secrets change (jamais pg-saas-ca)
     ports: { boxsmtp: 5465 }   # prod seulement (boîtes louées, fiche 84)
     # Ports de nœud (NodePort, externalTrafficPolicy Local, tailnet seul) : les entrées Nomad (notifuse-mx-entree,
     # notifuse-smtp-entree, routes TCP IMAP et boxsmtp) y visent les pods par des lignes `server` fixes (COURRIER.md).
