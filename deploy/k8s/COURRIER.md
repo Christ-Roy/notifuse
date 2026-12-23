@@ -83,3 +83,11 @@ ne la lisent que si la source est dans leur liste de confiance :
   n'importe quel pod pourrait forger un en-tête PROXY.
 - Preuve après bascule : un mail de test vers une boîte louée, reçu ; et dans les journaux de Mail, l'IP réelle de l'expéditeur,
   pas celle du nœud.
+
+## Incident du 23/12 : entrée annulée par l'auto_revert de Nomad
+Les entrées ont été déployées (01:28:44Z) avant que le NodePort de k3s existe : Argo servait encore une révision sans
+`portsNoeud`, jusqu'à 01:31:40Z. Leur contrôle `/sante` exige au moins un serveur ; le déploiement a dépassé son échéance de
+progression, et Nomad est revenu à l'ancienne version (serveurs Nomad seuls, alors que Notifuse Nomad était arrêté). Courrier
+coupé d'environ 01:39 à 01:55Z. Une vérification faite juste après le déploiement ne voit pas ce retour.
+**Règle** : déployer une entrée qui vise k3s seulement après que le service k3s répond, puis vérifier le statut du déploiement
+(`nomad job deployments <job>` : `successful`) et rejouer la bannière plus de 10 min après.
