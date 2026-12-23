@@ -10,7 +10,7 @@ composants:
   notifuse:
     replicas: 1
     priorite: veridian-staging   # Nomad priority 30 (bande staging, préemptible)
-    placement: { noeud: ovh-dev }  # Nomad : constraint meta.provider = ovh-dev (la base est locale à ce nœud)
+    placement: { noeud: veridian-rise-01 }  # 23/12 : aucun staging sur ovh-dev (SIRPE prod, entree, control-plane) ; la base est locale au noeud
     ressources:
       cpu: 150m                  # Nomad 300 MHz
       memoire: 96Mi              # Nomad reservation 96 (pic 7 j : 66 Mio, à confirmer sur le pic réel)
@@ -87,12 +87,12 @@ composants:
     utilisateur: 70            # uid de l'utilisateur postgres dans l'image alpine (à vérifier avec `id` dans l'image)
     groupe: 70
     priorite: veridian-staging
-    placement: { noeud: ovh-dev }
+    placement: { noeud: veridian-rise-01 }
     ports: { postgres: 5432 }
     args: ["-c", "max_connections=300"]   # Nomad : même réglage (DB_MAX_CONNECTIONS doit tenir dans celui de PostgreSQL)
     ressources: { cpu: 125m, memoire: 320Mi, memoireMax: 2048Mi }
     tmpfs: { /var/run/postgresql: 16Mi, /tmp: 64Mi }
-    volumes: { donnees: { chemin: /var/lib/postgresql/data, taille: 10Gi } }   # TAILLE NON MESURÉE (ovh-dev injoignable par alias)
+    volumes: { donnees-rise: { chemin: /var/lib/postgresql/data, taille: 10Gi } }   # TAILLE NON MESURÉE (ovh-dev injoignable par alias)
     env: { TZ: UTC, POSTGRES_USER: postgres, POSTGRES_DB: notifuse_system, PGDATA: /var/lib/postgresql/data/pgdata }   # 23/12 : sous-dossier (le volume k3s est root:fsGroup, initdb ne peut pas changer ses droits)
     envSecret:
       POSTGRES_PASSWORD: { secret: notifuse-staging-pg, cle: POSTGRES_PASSWORD }
