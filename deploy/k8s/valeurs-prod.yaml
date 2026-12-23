@@ -42,8 +42,8 @@ composants:
       DB_USER: notifuse
       DB_SSLMODE: verify-full
       PGSSLROOTCERT: /ac/ca.crt
-      # Plafond par exemplaire : 2 x 70 = 140 (23/12 : a 45, 64 espaces de test ont pris toutes les places et ilumphotos etait refuse ; pg-saas admet 300 connexions).
-      DB_MAX_CONNECTIONS: 70
+      # Plafond par exemplaire : 50, soit 150 pendant un redemarrage (3 exemplaires) = plafond du role notifuse dans pg-saas (docs/BASES.md section 10 de veridian-cluster). Les deux se changent ensemble.
+      DB_MAX_CONNECTIONS: 50
       DB_MAX_CONNECTIONS_PER_DB: 2
       DB_CONNECTION_MAX_IDLE_TIME: 15s
       DB_CONNECTION_MAX_LIFETIME: 5m
