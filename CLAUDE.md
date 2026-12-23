@@ -1,10 +1,10 @@
 # notifuse-veridian — fork Veridian de Notifuse
 
-Fork dur du projet [Notifuse](https://github.com/Notifuse/notifuse) (Go 1.26 + Postgres 17
+Fork dur de [Notifuse](https://github.com/Notifuse/notifuse) (Go 1.26 + Postgres 17
 + React 18 + Vite + Ant Design). Branche de travail : `veridian` (push direct, la CI déploie) ;
 jamais de commit Veridian sur `main`. Stack : `README.md`.
 
-Court par design (chargé à chaque session). Le détail d'une brique vit dans
+Court par design. Le détail d'une brique vit dans
 `docs/claude/NN-sujet.md` : **lire la fiche avant de toucher au sujet**, et une nouvelle
 brique = une fiche + une ligne d'index.
 
@@ -65,11 +65,10 @@ brique = une fiche + une ligne d'index.
    régénéré (`cli-coverage-check.sh --ecrire`).** Garde au pre-push et en CI. → `77`, `111`
 14. **Connexions : `DB_MAX_CONNECTIONS=50` par exemplaire, × (exemplaires + 1) sous le `CONNECTION LIMIT 150`
     du rôle** (posé dans la base, `veridian-cluster/docs/BASES.md` §10 ; les deux changent ensemble). Mesuré
-    le 23/12 par `/health` : 24 pools, 27 ouvertes, 3 en usage au plus. Aucune batterie qui crée des espaces ne
-    vise la prod (23/12 : ~65 `e2esso*` ont pris les 45 places, provision Hub en 500). → `81`
-15. **Base : `notifuse-pg.bases.svc` sur k3s depuis le 23/12** (rôle `notifuse`, TLS verify-full). Chaque base workspace est
-    fermée à PUBLIC dès sa création (testé). Panne du 21/12 : une création d'espace
-    ratée retirait à l'appli ses droits sur la base système ; aucun `REVOKE` sur des tables, nom de 20 caractères max. → `81`
+    le 23/12 (`/health`) : 27 ouvertes, 3 en usage. Aucune batterie qui crée des espaces contre la prod. → `81`
+15. **Base : `notifuse-pg.bases.svc` sur k3s depuis le 23/12** (rôle `notifuse`). Chaque base workspace est
+    fermée à PUBLIC dès sa création (testé). Aucun `REVOKE` sur des tables (panne du 21/12),
+    nom de 20 caractères max. → `81`
 16. **Toute chaîne neuve de la console** : `lingui extract` (catalogues `.po` à jour) ET un `msgstr` français non
     vide, sinon la CI refuse (`Console build`, puis 3 tests de complétude). Lancer par `lourd`, jamais sur app-01. → `83`
 17. **Un appelant = un jeton en cache, jamais un provision par appel** (JWT propriétaire en cache disque 0600,
