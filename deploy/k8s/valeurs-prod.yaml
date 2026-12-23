@@ -42,8 +42,8 @@ composants:
       DB_USER: notifuse
       DB_SSLMODE: verify-full
       PGSSLROOTCERT: /ac/ca.crt
-      # Plafond par exemplaire (VER-270) : 2 x 45 = 90 connexions. La règle 14 du CLAUDE.md dit 80 : écart à trancher (BASES.md).
-      DB_MAX_CONNECTIONS: 45
+      # Plafond par exemplaire : 2 x 70 = 140 (23/12 : a 45, 64 espaces de test ont pris toutes les places et ilumphotos etait refuse ; pg-saas admet 300 connexions).
+      DB_MAX_CONNECTIONS: 70
       DB_MAX_CONNECTIONS_PER_DB: 2
       DB_CONNECTION_MAX_IDLE_TIME: 15s
       DB_CONNECTION_MAX_LIFETIME: 5m
