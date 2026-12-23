@@ -904,7 +904,7 @@ jobs:
           fi
 
   deploy-staging:
-    name: Deploy staging (GitOps Nomad SSH-bastion)
+    name: Deploy staging (GitOps k3s)
     needs: [build, test-go, console-build, console-unit, e2e-console-prod-smoke]
     # Staging deploy auto sur push veridian uniquement.
     # Tags saas-v* sont des releases prod : pas d'auto-deploy.
@@ -919,34 +919,39 @@ jobs:
     # de runner hébergé GitHub ici. Un runner par job, détruit à la fin : aucun
     # nettoyage disque à faire.
     runs-on: [self-hosted, veridian-jit]
+    # 23/12/2026 : le staging de Mail tourne sur k3s (Argo CD suit deploy/k8s de cette branche, veille KEDA). Deployer =
+    # commiter image.tag dans deploy/k8s/valeurs-staging.yaml ; le job Nomad `notifuse-staging` est arrete et ne doit
+    # JAMAIS etre relance par la CI (run 51326647664 : relance a 12:16Z, l'URL servait k3s, l'E2E attendait un SHA absent).
     permissions:
-      contents: read
-      packages: read
+      contents: write
     environment:
       name: staging
       url: https://notifuse.staging.veridian.site
-    env:
-      # Secrets SSH partagés cross-app (canon prospection) — le NOMAD_TOKEN ne
-      # quitte JAMAIS le bastion (lu in situ dans la session SSH).
-      NOMAD_DEPLOY_SSH_KEY: ${{ secrets.NOMAD_DEPLOY_SSH_KEY_V2 }}  # clé V2 à commande forcée (C4) ; le nom de la variable d'env reste celui attendu par le script
-      NOMAD_BASTION_HOST: ${{ secrets.NOMAD_BASTION_HOST }}
-      NOMAD_BASTION_USER: ${{ secrets.NOMAD_BASTION_USER }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: veridian
+          fetch-depth: 0
 
-      # === GitOps Nomad — verbes contraints du bastion (constat C4) : `put-job`
-      # pousse le HCL du repo sur stdin, `deploy` fait le pré-pull authentifié sur
-      # ovh-dev, validate, plan, run -check-index et le suivi du déploiement ciblé,
-      # `cleanup` retire le matériel temporaire. La clé CI n'ouvre plus de shell.
-      # Le tag est passé en -var côté bastion → pas de mutation du HCL, donc PAS de
-      # commit-bump (traçabilité via le git SHA = le tag).
-      - name: Deploy staging via le bastion (verbes contraints)
+      # === GitOps k3s (23/12/2026), meme mecanique que deploy-prod : commit [skip ci] (aucune boucle), reessais en cas
+      # de course avec un autre push. Argo CD synchronise seul (automated, selfHeal).
+      - name: Deploy staging k3s (image.tag dans deploy/k8s/valeurs-staging.yaml)
         env:
           BUMP_TAG: ${{ needs.build.outputs.image_tag }}
         run: |
           set -euo pipefail
-          chmod +x scripts/ci/nomad-ssh-deploy.sh
-          scripts/ci/nomad-ssh-deploy.sh staging "$BUMP_TAG"
+          [ -n "$BUMP_TAG" ] || { echo "::error::image_tag vide"; exit 1; }
+          git config user.name "notifuse-ci"; git config user.email "notifuse-ci@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin veridian && git reset -q --hard origin/veridian
+            sed -i -E "s|^  tag: \"[^\"]*\"(.*)$|  tag: \"$BUMP_TAG\"\1|" deploy/k8s/valeurs-staging.yaml
+            grep -q "^  tag: \"$BUMP_TAG\"" deploy/k8s/valeurs-staging.yaml || { echo "::error::tag non pose dans valeurs-staging.yaml"; exit 1; }
+            if git diff --quiet; then echo "✓ staging deja au tag $BUMP_TAG"; exit 0; fi
+            git commit -q -am "chore(k8s): [skip ci] staging sur $BUMP_TAG (${GITHUB_SHA::8})"
+            if git push -q origin HEAD:veridian; then echo "✓ staging : $BUMP_TAG"; exit 0; fi
+            sleep $((i * 5))
+          done
+          echo "::error::tag de staging non pousse apres 5 essais"; exit 1
 
       - name: Wait for staging healthy
         run: |

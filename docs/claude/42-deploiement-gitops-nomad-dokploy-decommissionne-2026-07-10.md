@@ -42,6 +42,8 @@ poussés par la CI via `nomad job run` (plus de Dokploy, plus de `infra/compose/
 - `deploy-prod` (CI) **commite** le nouveau `image.tag` dans `deploy/k8s/valeurs-prod.yaml` avec `[skip ci]` ; Argo CD déploie.
   Le smoke `/api/version` attend 10 min. `rollback` fait un `git revert` de ce commit, plus jamais `nomad job revert`.
 - Entrées de courrier : toujours sur Nomad (`notifuse-mx-entree`, `notifuse-smtp-entree`), elles visent les NodePort de k3s
-  (30025, 30143, 30465, 30587). Détail : `deploy/k8s/COURRIER.md`. Le staging reste sur Nomad pour l'instant.
+  (30025, 30143, 30465, 30587). Détail : `deploy/k8s/COURRIER.md`.
+- Le staging est aussi sur k3s depuis le 23/12 11:20 (`valeurs-staging.yaml`, veille KEDA, puits SMTP). `deploy-staging` commite
+  son `image.tag` de la même façon ; le job Nomad `notifuse-staging` est arrêté et la CI ne le relance plus.
 - Retour arrière de la bascule : `~/veridian-cluster/scripts/router.sh nomad <hôte>` pour les trois hôtes, puis `nomad-v run notifuse`
   après avoir passé `bascule: false` (sinon deux exemplaires et 180 connexions).
