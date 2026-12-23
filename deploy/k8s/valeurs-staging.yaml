@@ -91,7 +91,7 @@ composants:
     ressources: { cpu: 125m, memoire: 320Mi, memoireMax: 2048Mi }
     tmpfs: { /var/run/postgresql: 16Mi, /tmp: 64Mi }
     volumes: { donnees: { chemin: /var/lib/postgresql/data, taille: 10Gi } }   # TAILLE NON MESURÉE (ovh-dev injoignable par alias)
-    env: { TZ: UTC, POSTGRES_USER: postgres, POSTGRES_DB: notifuse_system }
+    env: { TZ: UTC, POSTGRES_USER: postgres, POSTGRES_DB: notifuse_system, PGDATA: /var/lib/postgresql/data/pgdata }   # 23/12 : sous-dossier (le volume k3s est root:fsGroup, initdb ne peut pas changer ses droits)
     envSecret:
       POSTGRES_PASSWORD: { secret: notifuse-staging-pg, cle: POSTGRES_PASSWORD }
     sondes:
