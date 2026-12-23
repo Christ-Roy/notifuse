@@ -1,8 +1,11 @@
 package queue
 
 import (
+	"bufio"
 	"net"
 	"strconv"
+	"strings"
+	"sync"
 	"sync/atomic"
 
 	"context"
@@ -216,4 +219,90 @@ func TestIMAPDial_AllowlistedRelayIsReached(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "refusing to connect")
 	assert.EqualValues(t, 1, atomic.LoadInt32(conns), "host="+strconv.Itoa(port))
+}
+
+// scriptedIMAPServer répond en IMAP4rev1 minimal sur une connexion en mémoire : SEARCH rend des UID
+// dans le désordre, FETCH ne rend rien. Il note chaque commande reçue.
+func scriptedIMAPServer(t *testing.T, searchUIDs string) (*imapclient.Client, func() []string) {
+	t.Helper()
+	srv, cli := net.Pipe()
+	var mu sync.Mutex
+	var cmds []string
+	go func() {
+		defer srv.Close()
+		w := bufio.NewWriter(srv)
+		reply := func(lines ...string) {
+			for _, l := range lines {
+				_, _ = w.WriteString(l + "\r\n")
+			}
+			_ = w.Flush()
+		}
+		reply("* OK [CAPABILITY IMAP4rev1] pret")
+		r := bufio.NewReader(srv)
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			line = strings.TrimRight(line, "\r\n")
+			mu.Lock()
+			cmds = append(cmds, line)
+			mu.Unlock()
+			tag, rest, _ := strings.Cut(line, " ")
+			switch up := strings.ToUpper(rest); {
+			case strings.HasPrefix(up, "CAPABILITY"):
+				reply("* CAPABILITY IMAP4rev1", tag+" OK fait")
+			case strings.HasPrefix(up, "UID SEARCH"):
+				reply("* SEARCH "+searchUIDs, tag+" OK fait")
+			case strings.HasPrefix(up, "LOGOUT"):
+				reply("* BYE", tag+" OK fait")
+				return
+			default:
+				reply(tag + " OK fait")
+			}
+		}
+	}()
+	c := imapclient.New(cli, nil)
+	t.Cleanup(func() { _ = c.Close() })
+	return c, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), cmds...) }
+}
+
+// 23/12/2026 (sirpe, Gmail) : la recherche ne rapatrie aucun corps et rend les UID triés.
+func TestEmersionIMAPClient_SearchSinceRendLesUIDTries(t *testing.T) {
+	c, cmds := scriptedIMAPServer(t, "9 3 5")
+	client := &emersionIMAPClient{client: c, folder: "INBOX"}
+	uids, err := client.SearchSince(context.Background(), time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.Equal(t, []uint32{3, 5, 9}, uids)
+	for _, l := range cmds() {
+		assert.NotContains(t, strings.ToUpper(l), "FETCH", "une recherche ne rapatrie aucun corps")
+	}
+}
+
+// Le FETCH ne demande que les UID donnés (les neufs), jamais la fenêtre entière.
+func TestEmersionIMAPClient_FetchUIDsNeDemandeQueLesUIDDonnes(t *testing.T) {
+	c, cmds := scriptedIMAPServer(t, "")
+	client := &emersionIMAPClient{client: c, folder: "INBOX"}
+	_, err := client.FetchUIDs(context.Background(), []uint32{12, 40})
+	require.NoError(t, err)
+	var fetch string
+	for _, l := range cmds() {
+		if strings.Contains(strings.ToUpper(l), "UID FETCH") {
+			fetch = l
+		}
+	}
+	require.NotEmpty(t, fetch, "un FETCH doit partir")
+	assert.Contains(t, fetch, "UID FETCH 12,40 ")
+}
+
+// Une liste vide ne parle pas au serveur.
+func TestEmersionIMAPClient_FetchUIDsVideNEnvoieRien(t *testing.T) {
+	c, cmds := scriptedIMAPServer(t, "")
+	client := &emersionIMAPClient{client: c, folder: "INBOX"}
+	msgs, err := client.FetchUIDs(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Nil(t, msgs)
+	for _, l := range cmds() {
+		assert.NotContains(t, strings.ToUpper(l), "FETCH")
+	}
 }

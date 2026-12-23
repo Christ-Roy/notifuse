@@ -20,16 +20,39 @@ import (
 type fakeIMAPClient struct {
 	uidValidity uint32
 	messages    []*domain.VeridianIMAPMessage
-	fetchErr    error
+	fetchErr    error // échec de la recherche (comme l'ancien FetchSince)
+	fetchUIDErr error // échec du rapatriement des corps
+	fetched     []uint32
 	closed      bool
 }
 
 func (c *fakeIMAPClient) UIDValidity() uint32 { return c.uidValidity }
-func (c *fakeIMAPClient) FetchSince(ctx context.Context, since time.Time, limit int) ([]*domain.VeridianIMAPMessage, error) {
+func (c *fakeIMAPClient) SearchSince(ctx context.Context, since time.Time) ([]uint32, error) {
 	if c.fetchErr != nil {
 		return nil, c.fetchErr
 	}
-	return c.messages, nil
+	uids := make([]uint32, 0, len(c.messages))
+	for _, m := range c.messages {
+		uids = append(uids, m.UID)
+	}
+	return uids, nil
+}
+func (c *fakeIMAPClient) FetchUIDs(ctx context.Context, uids []uint32) ([]*domain.VeridianIMAPMessage, error) {
+	if c.fetchUIDErr != nil {
+		return nil, c.fetchUIDErr
+	}
+	want := make(map[uint32]bool, len(uids))
+	for _, u := range uids {
+		want[u] = true
+	}
+	out := []*domain.VeridianIMAPMessage{}
+	for _, m := range c.messages {
+		if want[m.UID] {
+			c.fetched = append(c.fetched, m.UID)
+			out = append(out, m)
+		}
+	}
+	return out, nil
 }
 func (c *fakeIMAPClient) Close() error { c.closed = true; return nil }
 
@@ -485,4 +508,70 @@ func TestVeridianIMAPPoller_CallsMailboxSyncer(t *testing.T) {
 
 	assert.Equal(t, []string{"ws1"}, syn.workspace, "l'historique se reprend une seule fois par workspace")
 	assert.Equal(t, []string{"ws1/box1", "ws1/box2"}, syn.boxes, "chaque boîte IMAP, jamais un profil SMTP")
+}
+
+// 23/12/2026 (sirpe, Gmail) : les corps déjà vus ne se rapatrient plus. Seuls les UID neufs
+// passent au FETCH ; avant, 500 corps de 7 jours partaient à chaque cycle et épuisaient les 60 s.
+func TestVeridianIMAPPoller_FetchesOnlyUnseenBodies(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	log := newTestLogger(ctrl)
+	wsRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+	ws := imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())
+	wsRepo.EXPECT().List(gomock.Any()).Return([]*domain.Workspace{ws}, nil)
+	client := &fakeIMAPClient{uidValidity: 7, messages: []*domain.VeridianIMAPMessage{{UID: 10}, {UID: 11}, {UID: 12}}}
+	uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(7), []uint32{10, 11, 12}).Return([]uint32{12}, nil)
+	uidRepo.EXPECT().MarkSeen(gomock.Any(), "ws1", "int1", "INBOX", uint32(7), []uint32{12}).Return(nil)
+	p := NewVeridianIMAPPollerService(wsRepo, uidRepo, log, 0, 0)
+	p.dialer = &fakeIMAPDialer{client: client}
+	p.RegisterConsumer(&recordingConsumer{name: "c"})
+	p.runOnce(context.Background())
+	assert.Equal(t, []uint32{12}, client.fetched, "seul l'UID neuf est rapatrié")
+}
+
+// Un retard plus grand que le lot se rattrape par les plus anciens, un lot par cycle.
+func TestVeridianIMAPPoller_BacklogOldestFirstInBatches(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	log := newTestLogger(ctrl)
+	wsRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+	ws := imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())
+	wsRepo.EXPECT().List(gomock.Any()).Return([]*domain.Workspace{ws}, nil)
+	n := maxIMAPMessagesPerPoll + 30
+	msgs := make([]*domain.VeridianIMAPMessage, 0, n)
+	all := make([]uint32, 0, n)
+	for i := 0; i < n; i++ {
+		msgs = append(msgs, &domain.VeridianIMAPMessage{UID: uint32(1000 + i)})
+		all = append(all, uint32(1000+i))
+	}
+	client := &fakeIMAPClient{uidValidity: 7, messages: msgs}
+	uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(7), all).Return(all, nil)
+	uidRepo.EXPECT().MarkSeen(gomock.Any(), "ws1", "int1", "INBOX", uint32(7), all[:maxIMAPMessagesPerPoll]).Return(nil)
+	p := NewVeridianIMAPPollerService(wsRepo, uidRepo, log, 0, 0)
+	p.dialer = &fakeIMAPDialer{client: client}
+	p.RegisterConsumer(&recordingConsumer{name: "c"})
+	p.runOnce(context.Background())
+	require.Len(t, client.fetched, maxIMAPMessagesPerPoll)
+	assert.Equal(t, uint32(1000), client.fetched[0], "les plus anciens d'abord")
+}
+
+// Un rapatriement en échec ne marque rien : les UID restent à traiter au cycle suivant.
+func TestVeridianIMAPPoller_FetchUIDsFailureMarksNothing(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	log := newTestLogger(ctrl)
+	wsRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	uidRepo := mocks.NewMockVeridianIMAPUIDSeenRepository(ctrl)
+	ws := imapIntegrationWorkspace("ws1", "int1", validIMAPSettings())
+	wsRepo.EXPECT().List(gomock.Any()).Return([]*domain.Workspace{ws}, nil)
+	client := &fakeIMAPClient{uidValidity: 7, messages: []*domain.VeridianIMAPMessage{{UID: 10}}, fetchUIDErr: errors.New("imap fetch: unexpected EOF")}
+	uidRepo.EXPECT().FilterUnseen(gomock.Any(), "ws1", "int1", "INBOX", uint32(7), []uint32{10}).Return([]uint32{10}, nil)
+	p := NewVeridianIMAPPollerService(wsRepo, uidRepo, log, 0, 0)
+	p.dialer = &fakeIMAPDialer{client: client}
+	c := &recordingConsumer{name: "c"}
+	p.RegisterConsumer(c)
+	p.runOnce(context.Background())
+	assert.Equal(t, 0, c.count())
 }

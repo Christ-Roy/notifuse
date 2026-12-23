@@ -29,6 +29,7 @@ package queue
 
 import (
 	"context"
+	"sort"
 	"sync"
 	"time"
 
@@ -49,11 +50,17 @@ const (
 	// imapPerBoxFetchTimeout : budget temps max d'un cycle complet sur UNE boîte
 	// (dial+fetch+dispatch). Au-delà, on coupe et on passe à la suivante.
 	imapPerBoxFetchTimeout = 60 * time.Second
-	// maxIMAPMessagesPerPoll borne le nombre de messages neufs traités par cycle
-	// de polling et par boîte, pour qu'un backlog massif (premier branchement sur
-	// une boîte pleine) ne bloque pas le poller ni n'explose la mémoire. Le reste
-	// est rattrapé au cycle suivant (les UID traités sont marqués vus).
-	maxIMAPMessagesPerPoll = 500
+	// maxIMAPMessagesPerPoll borne le nombre de messages NEUFS rapatriés par cycle
+	// et par boîte, pour qu'un backlog massif (premier branchement sur une boîte
+	// pleine) tienne dans imapPerBoxFetchTimeout. Les plus anciens passent d'abord,
+	// le reste est rattrapé aux cycles suivants (les UID traités sont marqués vus).
+	// 23/12/2026 : 500 corps de 7 jours dépassaient les 60 s sur la boîte Gmail de sirpe.
+	maxIMAPMessagesPerPoll = 100
+	// maxIMAPSearchUIDs borne la liste d'UID comparée à la base (les plus récents).
+	maxIMAPSearchUIDs = 5000
+	// imapMarkSeenTimeout : budget propre du marquage, pour qu'un rapatriement lent
+	// n'empêche pas d'acquitter ce qui a été traité (sinon double traitement).
+	imapMarkSeenTimeout = 15 * time.Second
 )
 
 // VeridianIMAPPollerService poll les boîtes IMAP configurées et dispatche les
@@ -278,18 +285,19 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	folder := settings.GetFolder()
 	since := time.Now().UTC().Add(-s.lookbackWindow)
 
-	messages, err := client.FetchSince(ctx, since, maxIMAPMessagesPerPoll)
+	// 1) UID seuls (aucun corps), 2) écart des UID déjà vus en base, 3) rapatriement
+	// des seuls neufs, les plus anciens d'abord. Avant le 23/12/2026, les corps
+	// passaient AVANT le filtre et épuisaient le budget de la boîte.
+	uids, err := client.SearchSince(ctx, since)
 	if err != nil {
 		log.WithField("error", err.Error()).Warn("VeridianIMAPPoller: fetch failed, skipping box")
 		return
 	}
-	if len(messages) == 0 {
+	if len(uids) == 0 {
 		return
 	}
-
-	uids := make([]uint32, 0, len(messages))
-	for _, m := range messages {
-		uids = append(uids, m.UID)
+	if len(uids) > maxIMAPSearchUIDs {
+		uids = uids[len(uids)-maxIMAPSearchUIDs:]
 	}
 
 	unseen, err := s.uidSeenRepo.FilterUnseen(ctx, workspaceID, integrationID, folder, uidValidity, uids)
@@ -301,10 +309,28 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	if len(unseen) == 0 {
 		return
 	}
-	unseenSet := make(map[uint32]struct{}, len(unseen))
-	for _, u := range unseen {
+	sort.Slice(unseen, func(i, j int) bool { return unseen[i] < unseen[j] })
+	batch := unseen
+	if len(batch) > maxIMAPMessagesPerPoll {
+		batch = batch[:maxIMAPMessagesPerPoll]
+	}
+
+	messages, err := client.FetchUIDs(ctx, batch)
+	if err != nil {
+		log.WithField("error", err.Error()).Warn("VeridianIMAPPoller: fetch failed, skipping box")
+		return
+	}
+	unseenSet := make(map[uint32]struct{}, len(batch))
+	for _, u := range batch {
 		unseenSet[u] = struct{}{}
 	}
+	// Compteurs du cycle, sans contenu : preuve du rattrapage (vus, neufs, restants).
+	log = log.WithFields(map[string]interface{}{
+		"uids_window": len(uids),
+		"unseen":      len(unseen),
+		"fetched":     len(messages),
+		"remaining":   len(unseen) - len(batch),
+	})
 
 	consumers := s.snapshotConsumers()
 	processed := make([]uint32, 0, len(unseen))
@@ -325,7 +351,9 @@ func (s *VeridianIMAPPollerService) pollBox(parentCtx context.Context, workspace
 	}
 
 	if len(processed) > 0 {
-		if err := s.uidSeenRepo.MarkSeen(ctx, workspaceID, integrationID, folder, uidValidity, processed); err != nil {
+		markCtx, cancelMark := context.WithTimeout(parentCtx, imapMarkSeenTimeout)
+		defer cancelMark()
+		if err := s.uidSeenRepo.MarkSeen(markCtx, workspaceID, integrationID, folder, uidValidity, processed); err != nil {
 			// Échec du marquage : les messages SERONT re-dispatchés au prochain
 			// cycle. Les consumers doivent donc être idempotents côté métier
 			// (documenté). On log et on continue.

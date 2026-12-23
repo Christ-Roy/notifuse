@@ -47,11 +47,14 @@ const veridianIMAPMaxBodyBytes = 2 * 1024 * 1024
 type veridianIMAPClient interface {
 	// UIDValidity du dossier sélectionné (clé d'idempotence IMAP).
 	UIDValidity() uint32
-	// FetchSince retourne les messages reçus depuis `since` (filtre serveur
-	// SEARCH SINCE, borné par maxIMAPMessagesPerPoll). On filtre côté serveur
-	// pour ne pas rapatrier tout l'historique d'une grosse boîte. Les messages
-	// sont retournés triés par UID croissant.
-	FetchSince(ctx context.Context, since time.Time, limit int) ([]*domain.VeridianIMAPMessage, error)
+	// SearchSince rend les UID des messages reçus depuis `since` (SEARCH SINCE côté
+	// serveur, sans aucun corps), triés par UID croissant.
+	SearchSince(ctx context.Context, since time.Time) ([]uint32, error)
+	// FetchUIDs rapatrie (enveloppe + corps borné) les seuls UID demandés, triés par
+	// UID croissant. 23/12/2026 : le poller filtre les UID déjà vus AVANT de les
+	// rapatrier ; avant, il téléchargeait 500 corps de 7 jours à chaque cycle puis
+	// filtrait, et la boîte Gmail de sirpe épuisait ses 60 s à chaque fois.
+	FetchUIDs(ctx context.Context, uids []uint32) ([]*domain.VeridianIMAPMessage, error)
 	// Close ferme proprement la session (logout best-effort + close socket).
 	Close() error
 }
@@ -144,35 +147,34 @@ func (c *emersionIMAPClient) Close() error {
 	return c.client.Close()
 }
 
-// FetchSince fait un SEARCH SINCE côté serveur puis FETCH (envelope + body) des
-// UID trouvés, bornés à `limit` (les plus récents). Retourne des DTO neutres.
-func (c *emersionIMAPClient) FetchSince(ctx context.Context, since time.Time, limit int) ([]*domain.VeridianIMAPMessage, error) {
-	// 1) SEARCH SINCE : ne récupère que les UID des messages récents (le filtre
-	//    "since" est appliqué par le serveur sur la date INTERNALDATE).
+// SearchSince fait un UID SEARCH SINCE côté serveur (le filtre porte sur INTERNALDATE).
+func (c *emersionIMAPClient) SearchSince(ctx context.Context, since time.Time) ([]uint32, error) {
 	searchData, err := c.client.UIDSearch(&imap.SearchCriteria{Since: since}, nil).Wait()
 	if err != nil {
 		return nil, fmt.Errorf("imap uid search since %s: %w", since.Format(time.RFC3339), err)
 	}
-	uids := searchData.AllUIDs()
+	raw := searchData.AllUIDs()
+	uids := make([]uint32, 0, len(raw))
+	for _, u := range raw {
+		uids = append(uids, uint32(u))
+	}
+	sort.Slice(uids, func(i, j int) bool { return uids[i] < uids[j] })
+	return uids, nil
+}
+
+// FetchUIDs rapatrie enveloppe et corps borné des seuls UID donnés.
+func (c *emersionIMAPClient) FetchUIDs(ctx context.Context, uids []uint32) ([]*domain.VeridianIMAPMessage, error) {
 	if len(uids) == 0 {
 		return nil, nil
 	}
-
-	// Trier croissant et borner aux `limit` plus récents (queue de la liste).
-	sort.Slice(uids, func(i, j int) bool { return uids[i] < uids[j] })
-	if limit > 0 && len(uids) > limit {
-		uids = uids[len(uids)-limit:]
-	}
-
-	// 2) FETCH des UID retenus.
 	var uidSet imap.UIDSet
-	uidSet.AddNum(uids...)
-
+	for _, u := range uids {
+		uidSet.AddNum(imap.UID(u))
+	}
 	buffers, err := c.client.Fetch(uidSet, veridianIMAPFetchOptions()).Collect()
 	if err != nil {
 		return nil, fmt.Errorf("imap fetch: %w", err)
 	}
-
 	messages := make([]*domain.VeridianIMAPMessage, 0, len(buffers))
 	for _, buf := range buffers {
 		messages = append(messages, c.toDomainMessage(buf))
