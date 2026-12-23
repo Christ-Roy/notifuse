@@ -1159,6 +1159,25 @@
      "recuperation": {
       "type": "boolean",
       "description": "Compute recupere : etiquette veridian.site/recuperation sur le pod et priorityClassName veridian-lot (prive en premier quand un noeud manque de place)."
+     },
+     "veille": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Zero exemplaire quand personne ne s'en sert (KEDA http-add-on, remplace Sablier) : la route passe par l'intercepteur.",
+      "properties": {
+       "delai": {
+        "type": "integer",
+        "minimum": 30,
+        "description": "secondes sans requete avant l'arret (600)"
+       },
+       "max": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "port": {
+        "type": "integer"
+       }
+      }
      }
     },
     "required": [

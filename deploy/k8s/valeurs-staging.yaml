@@ -4,7 +4,7 @@
 app: notifuse-staging
 environnement: staging
 image:
-  tag: "v62.0-veridian.3e2224e1"
+  tag: "v62.0-veridian.602c995a"   # 23/12 : tag vivant du job Nomad notifuse-staging (le 3e2224e1 d'avant etait perime)
 
 composants:
   notifuse:
@@ -15,6 +15,7 @@ composants:
       cpu: 150m                  # Nomad 300 MHz
       memoire: 96Mi              # Nomad reservation 96 (pic 7 j : 66 Mio, à confirmer sur le pic réel)
       memoireMax: 512Mi
+    veille: { delai: 900, port: 8081 }   # KEDA http-add-on : zero exemplaire apres 15 min sans requete (Nomad : Sablier)
     sondes:
       pret: { http: /healthz, toutesLes: 5, delaiMax: 5, echecs: 2 }  # Nomad : check /healthz, 5 s
     routes:
@@ -29,6 +30,11 @@ composants:
       DB_PORT: 5432
       DB_USER: postgres
       DB_SSLMODE: disable
+      # AUCUN ENVOI REEL depuis le staging (23/12) : le SMTP serveur est le puits de l'annexe smtp-sink (127.0.0.1:1025), qui n'ecrit que dans ses journaux.
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: 1025
+      SMTP_USERNAME: staging
+      SMTP_PASSWORD: staging
       DB_MAX_CONNECTIONS: 250
       DB_MAX_CONNECTIONS_PER_DB: 3
       VERIDIAN_MX_HOST: mx-staging.veridian.site
@@ -51,10 +57,6 @@ composants:
       HUB_API_SECRET: { secret: notifuse-staging-app, cle: HUB_API_SECRET }
       HUB_WEBHOOK_URL: { secret: notifuse-staging-app, cle: HUB_WEBHOOK_URL }
       HUB_WEBHOOK_SECRET: { secret: notifuse-staging-app, cle: HUB_WEBHOOK_SECRET }
-      SMTP_HOST: { secret: notifuse-staging-app, cle: SMTP_HOST }
-      SMTP_PORT: { secret: notifuse-staging-app, cle: SMTP_PORT }
-      SMTP_USERNAME: { secret: notifuse-staging-app, cle: SMTP_USERNAME }
-      SMTP_PASSWORD: { secret: notifuse-staging-app, cle: SMTP_PASSWORD }
       SMTP_FROM_EMAIL: { secret: notifuse-staging-app, cle: SMTP_FROM_EMAIL }
       SMTP_FROM_NAME: { secret: notifuse-staging-app, cle: SMTP_FROM_NAME }
       DB_PASSWORD: { secret: notifuse-staging-pg, cle: POSTGRES_PASSWORD }
