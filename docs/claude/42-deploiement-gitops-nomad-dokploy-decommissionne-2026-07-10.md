@@ -35,3 +35,13 @@ poussés par la CI via `nomad job run` (plus de Dokploy, plus de `infra/compose/
   `scripts/ci/bump-compose-image.sh`, job `compose-validate`, secrets `DOKPLOY_*` —
   morts depuis la décommission Dokploy.
 
+
+## Depuis le 23/12/2026 : la prod tourne sur k3s
+- Argo CD suit `deploy/k8s/` de la branche `veridian` (valeurs.yaml + valeurs-prod.yaml). Le job Nomad `notifuse` est **arrêté**
+  (sans purge) ; ni la CI ni personne ne le relance (doublon de leader, 180 connexions PostgreSQL).
+- `deploy-prod` (CI) **commite** le nouveau `image.tag` dans `deploy/k8s/valeurs-prod.yaml` avec `[skip ci]` ; Argo CD déploie.
+  Le smoke `/api/version` attend 10 min. `rollback` fait un `git revert` de ce commit, plus jamais `nomad job revert`.
+- Entrées de courrier : toujours sur Nomad (`notifuse-mx-entree`, `notifuse-smtp-entree`), elles visent les NodePort de k3s
+  (30025, 30143, 30465, 30587). Détail : `deploy/k8s/COURRIER.md`. Le staging reste sur Nomad pour l'instant.
+- Retour arrière de la bascule : `~/veridian-cluster/scripts/router.sh nomad <hôte>` pour les trois hôtes, puis `nomad-v run notifuse`
+  après avoir passé `bascule: false` (sinon deux exemplaires et 180 connexions).

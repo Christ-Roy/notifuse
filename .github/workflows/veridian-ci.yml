@@ -1337,10 +1337,12 @@ jobs:
     # l'IP publique du bastion + le smoke prod (public) ne nécessitent PAS le
     # tailnet. Le NOMAD_TOKEN ne quitte jamais le bastion.
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
-    env:
-      NOMAD_DEPLOY_SSH_KEY: ${{ secrets.NOMAD_DEPLOY_SSH_KEY_V2 }}  # clé V2 à commande forcée (C4) ; le nom de la variable d'env reste celui attendu par le script
-      NOMAD_BASTION_HOST: ${{ secrets.NOMAD_BASTION_HOST }}
-      NOMAD_BASTION_USER: ${{ secrets.NOMAD_BASTION_USER }}
+    # 23/12/2026 : la prod de Mail tourne sur k3s (Argo CD suit deploy/k8s de cette branche). Promouvoir = commiter image.tag
+    # dans deploy/k8s/valeurs-prod.yaml ; le job Nomad `notifuse` est arrete et ne doit JAMAIS etre relance par la CI.
+    permissions:
+      contents: write
+    outputs:
+      promo_sha: ${{ steps.promo.outputs.sha }}
     steps:
       # === Gate §20 — durcir le filtre [risk:low] : doit être en 1ère ligne ===
       # Le `if:` du job ne fait qu'un pré-filtre grossier (marker n'importe où
@@ -1365,18 +1367,30 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          ref: veridian
+          fetch-depth: 0
 
-      # === GitOps Nomad — verbes contraints du bastion (constat C4) : `put-job`
-      # pousse le HCL du repo sur stdin, `deploy` fait le pré-pull authentifié sur
-      # ovh-prod, validate, plan, run -check-index et le suivi du déploiement ciblé
-      # (auto_revert Nomad si le deployment échoue), `cleanup` nettoie derrière.
-      - name: Deploy prod via le bastion (verbes contraints)
+      # === GitOps k3s (23/12/2026) : le tag part dans deploy/k8s/valeurs-prod.yaml, Argo CD le deploie. Le commit porte
+      # [skip ci] (aucune boucle). Reessais en cas de course avec un autre push.
+      - name: Promotion prod k3s (image.tag dans deploy/k8s/valeurs-prod.yaml)
+        id: promo
         env:
           BUMP_TAG: ${{ needs.build.outputs.image_tag }}
         run: |
           set -euo pipefail
-          chmod +x scripts/ci/nomad-ssh-deploy.sh
-          scripts/ci/nomad-ssh-deploy.sh prod "$BUMP_TAG"
+          [ -n "$BUMP_TAG" ] || { echo "::error::image_tag vide"; exit 1; }
+          git config user.name "notifuse-ci"; git config user.email "notifuse-ci@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin veridian && git reset -q --hard origin/veridian
+            sed -i -E "s|^  tag: \"[^\"]*\"(.*)$|  tag: \"$BUMP_TAG\"\1|" deploy/k8s/valeurs-prod.yaml
+            grep -q "^  tag: \"$BUMP_TAG\"" deploy/k8s/valeurs-prod.yaml || { echo "::error::tag non pose dans valeurs-prod.yaml"; exit 1; }
+            if git diff --quiet; then echo "✓ deja au tag $BUMP_TAG"; echo "sha=" >> "$GITHUB_OUTPUT"; exit 0; fi
+            git commit -q -am "chore(k8s): [skip ci] prod sur $BUMP_TAG (promotion de ${GITHUB_SHA::8})"
+            if git push -q origin HEAD:veridian; then echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; echo "✓ promu : $BUMP_TAG"; exit 0; fi
+            sleep $((i * 5))
+          done
+          echo "::error::promotion non poussee apres 5 essais"; exit 1
 
       # === Smoke prod + anti-stale : /api/version doit renvoyer le tag déployé.
       # Si mismatch (Nomad n'a pas swap, mauvais tag) → job fail → job `rollback`.
@@ -1385,16 +1399,16 @@ jobs:
           EXPECTED_TAG: ${{ needs.build.outputs.image_tag }}
         run: |
           set -euo pipefail
-          for i in $(seq 1 30); do
+          for i in $(seq 1 60); do
             RESP=$(curl -sf https://notifuse.app.veridian.site/api/version 2>/dev/null || echo "")
             GOT=$(echo "$RESP" | jq -r '.tag // empty' 2>/dev/null || echo "")
             if [ "$GOT" = "$EXPECTED_TAG" ]; then
               echo "✓ Prod sert $GOT (== attendu)"; exit 0
             fi
-            echo "  [$i/30] /api/version → ${GOT:-<vide>} (attendu $EXPECTED_TAG)"
+            echo "  [$i/60] /api/version → ${GOT:-<vide>} (attendu $EXPECTED_TAG)"
             sleep 10
           done
-          echo "::error::/api/version ≠ $EXPECTED_TAG après 5min — rollback auto va se déclencher"
+          echo "::error::/api/version ≠ $EXPECTED_TAG après 10 min — rollback auto va se déclencher"
           exit 1
 
       - name: Telegram notif deploy prod OK
@@ -1450,42 +1464,34 @@ jobs:
     # ubuntu-latest + SSH-bastion (canon) : le `nomad job revert` tourne sur le
     # bastion (token in situ), le curl prod est public.
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
-    env:
-      NOMAD_DEPLOY_SSH_KEY: ${{ secrets.NOMAD_DEPLOY_SSH_KEY_V2 }}  # clé V2 à commande forcée (C4) ; le nom de la variable d'env reste celui attendu par le script
-      NOMAD_BASTION_HOST: ${{ secrets.NOMAD_BASTION_HOST }}
-      NOMAD_BASTION_USER: ${{ secrets.NOMAD_BASTION_USER }}
+    permissions:
+      contents: write
     steps:
-      # === Rollback Nomad via le verbe contraint `revert` du bastion — revient à
-      # la dernière version de job STABLE antérieure (Nomad garde l'historique des
-      # versions avec leur image_tag figé). Atomique.
-      #
-      # Le revert tourne IN SITU sur le bastion (le token n'en sort pas), et depuis
-      # le constat C4 la clé CI n'y ouvre plus de shell : elle porte une commande
-      # forcée qui n'accepte que les verbes du contrat. La recherche de la dernière
-      # version STABLE antérieure et le suivi du déploiement sont dans le script
-      # serveur, on ne les duplique pas ici. Au passage on y gagne : l'ancien
-      # heredoc prenait bêtement version-1, qui peut être une soumission échouée.
-      - name: Nomad job revert (dernière version stable) via le bastion
+      # === Rollback k3s (23/12/2026) : annuler le commit de promotion ; Argo CD revient a l'image precedente.
+      # Le job Nomad `notifuse` est arrete : la CI ne le relance jamais (un revert Nomad le redemarrerait).
+      - uses: actions/checkout@v4
+        with:
+          ref: veridian
+          fetch-depth: 0
+      - name: Revert du commit de promotion k3s
+        env:
+          PROMO_SHA: ${{ needs.deploy-prod.outputs.promo_sha }}
         run: |
           set -euo pipefail
-          umask 077
-          printf '%s\n' "$NOMAD_DEPLOY_SSH_KEY" > /tmp/nomad_ci_key
-          chmod 600 /tmp/nomad_ci_key
-          trap 'rm -f /tmp/nomad_ci_key' EXIT
-          mkdir -p ~/.ssh
-          ssh-keyscan -H "$NOMAD_BASTION_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-          # Jamais de -t : la clé CI est en no-pty côté bastion.
-          ssh -n -i /tmp/nomad_ci_key -o BatchMode=yes \
-            -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-            "${NOMAD_BASTION_USER}@${NOMAD_BASTION_HOST}" 'revert prod'
-          # Attendre que prod re-serve la version saine (public)
-          for i in $(seq 1 30); do
-            if curl -sf https://notifuse.app.veridian.site/api/setup.status > /dev/null 2>&1; then
-              echo "✓ Prod re-healthy après revert"; exit 0
-            fi
+          [ -n "$PROMO_SHA" ] || { echo "::error::aucun commit de promotion a annuler (tag deja en place)"; exit 1; }
+          git config user.name "notifuse-ci"; git config user.email "notifuse-ci@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin veridian && git reset -q --hard origin/veridian
+            git revert --no-edit "$PROMO_SHA"
+            git commit -q --amend -m "chore(k8s): [skip ci] rollback de la promotion ${PROMO_SHA::8} (e2e-prod rouge)"
+            git push -q origin HEAD:veridian && break
+            sleep $((i * 5))
+          done
+          for i in $(seq 1 60); do
+            if curl -sf https://notifuse.app.veridian.site/healthz > /dev/null 2>&1; then echo "✓ Prod repond apres le revert"; exit 0; fi
             sleep 10
           done
-          echo "::error::Prod toujours unhealthy 5min après revert — intervention manuelle"
+          echo "::error::Prod toujours en panne 10 min apres le revert : intervention manuelle"
           exit 1
 
       - name: Notify Telegram
