@@ -1,0 +1,121 @@
+# Notifuse STAGING (notifuse.staging.veridian.site, tailnet seul). Traduction de deploy/notifuse-staging.nomad.hcl.
+# Tag : valeur vivante lue par `nomad job inspect notifuse-staging` le 23/12/2026. La CI la remplace à chaque déploiement.
+# Espace de noms distinct (app = namespace) : notifuse-staging, à côté de notifuse.
+app: notifuse-staging
+environnement: staging
+image:
+  tag: "v62.0-veridian.3e2224e1"
+
+composants:
+  notifuse:
+    replicas: 1
+    priorite: veridian-staging   # Nomad priority 30 (bande staging, préemptible)
+    placement: { noeud: ovh-dev }  # Nomad : constraint meta.provider = ovh-dev (la base est locale à ce nœud)
+    ressources:
+      cpu: 150m                  # Nomad 300 MHz
+      memoire: 96Mi              # Nomad reservation 96 (pic 7 j : 66 Mio, à confirmer sur le pic réel)
+      memoireMax: 512Mi
+    sondes:
+      pret: { http: /healthz, toutesLes: 5, delaiMax: 5, echecs: 2 }  # Nomad : check /healthz, 5 s
+    routes:
+      # Nomad : routage dans ingress.nomad.hcl (hors de ce dépôt), derrière Sablier. Ici : tailnet seul.
+      - { nom: principal, hotes: [notifuse.staging.veridian.site], priorite: 1000, interne: true }
+    env:
+      ENVIRONMENT: staging
+      DEPLOY_ENV: staging
+      API_ENDPOINT: https://notifuse.staging.veridian.site
+      # Base : postgres:17 dans le même groupe chez Nomad (127.0.0.1). Ici : le composant `db` ci-dessous, par son Service.
+      DB_HOST: notifuse-staging-db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_SSLMODE: disable
+      DB_MAX_CONNECTIONS: 250
+      DB_MAX_CONNECTIONS_PER_DB: 3
+      VERIDIAN_MX_HOST: mx-staging.veridian.site
+      VERIDIAN_MX_DOMAINS: boites-test.veridian.site
+      VERIDIAN_ACTIVITE_ENABLED: false   # Éteint tant que le Hub ne sert pas /api/evenements/notifuse/lot (fiche 98)
+      VERIDIAN_ACCOUNT_GATE_SINCE: "2026-11-25T16:15:00Z"
+      VERIDIAN_PROVISION_REQUIRE_HUB_PERSON: 1
+      # 1025 : puits SMTP du smtp-sink (annexe). 1026 : port fermé, pour prouver le disjoncteur (cold-garde-fous.py).
+      NOTIFUSE_OUTBOUND_INTERNAL_ALLOW: 127.0.0.1:1025,127.0.0.1:1026
+      NOTIFUSE_WEBHOOK_TRUSTED_HOSTS: hub.staging.veridian.site
+      HUB_BASE_URL: https://hub.staging.veridian.site
+      VERIDIAN_HUB_JWKS_URL: https://hub.staging.veridian.site/.well-known/jwks.json
+      VERIDIAN_HUB_ISSUER: https://hub.staging.veridian.site
+      VERIDIAN_MCP_AUDIENCE: https://notifuse.staging.veridian.site/api/mcp
+      VERIDIAN_ACTIONS_AUDIENCE: https://notifuse.staging.veridian.site/api/veridian/actions
+      VERIDIAN_OIDC_ISSUER: https://hub.staging.veridian.site/oidc
+    envSecret:
+      SECRET_KEY: { secret: notifuse-staging-app, cle: NOTIFUSE_SECRET_KEY }
+      ROOT_EMAIL: { secret: notifuse-staging-app, cle: NOTIFUSE_ROOT_EMAIL }
+      HUB_API_SECRET: { secret: notifuse-staging-app, cle: HUB_API_SECRET }
+      HUB_WEBHOOK_URL: { secret: notifuse-staging-app, cle: HUB_WEBHOOK_URL }
+      HUB_WEBHOOK_SECRET: { secret: notifuse-staging-app, cle: HUB_WEBHOOK_SECRET }
+      SMTP_HOST: { secret: notifuse-staging-app, cle: SMTP_HOST }
+      SMTP_PORT: { secret: notifuse-staging-app, cle: SMTP_PORT }
+      SMTP_USERNAME: { secret: notifuse-staging-app, cle: SMTP_USERNAME }
+      SMTP_PASSWORD: { secret: notifuse-staging-app, cle: SMTP_PASSWORD }
+      SMTP_FROM_EMAIL: { secret: notifuse-staging-app, cle: SMTP_FROM_EMAIL }
+      SMTP_FROM_NAME: { secret: notifuse-staging-app, cle: SMTP_FROM_NAME }
+      DB_PASSWORD: { secret: notifuse-staging-pg, cle: POSTGRES_PASSWORD }
+      HUB_INVITATION_SECRET_NOTIFUSE: { secret: notifuse-staging-app, cle: HUB_INVITATION_SECRET_NOTIFUSE, facultatif: true }
+      VERIDIAN_OIDC_CLIENT_ID: { secret: notifuse-staging-app, cle: VERIDIAN_OIDC_CLIENT_ID, facultatif: true }
+      VERIDIAN_OIDC_CLIENT_SECRET: { secret: notifuse-staging-app, cle: VERIDIAN_OIDC_CLIENT_SECRET, facultatif: true }
+      HUB_MAIL_CLIENT_ID: { secret: notifuse-staging-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_ID, facultatif: true }
+      HUB_MAIL_CLIENT_SECRET: { secret: notifuse-staging-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_SECRET, facultatif: true }
+      CLASSIFIEUR_URL: { secret: notifuse-staging-app, cle: CLASSIFIEUR_URL, facultatif: true }
+      CLASSIFIEUR_TOKEN: { secret: notifuse-staging-app, cle: CLASSIFIEUR_TOKEN, facultatif: true }
+    # smtp-sink (cul-de-sac E2E cold) : annexe du pod, partage le réseau de Notifuse, écoute 127.0.0.1:1025.
+    # Le code Python est dans fichiersPublics (ConfigMap). Pas de pip sur le bastion : installation dans /tmp (tmpfs).
+    annexes:
+      - nom: smtp-sink
+        image: { depot: python, tag: "3.12-alpine" }
+        commande: [/bin/sh, -c, "pip install --no-cache-dir --target /tmp/pip aiosmtpd==1.4.6 >/dev/null && export PYTHONPATH=/tmp/pip && exec python /sink/sink.py"]
+        env: { HOME: /tmp, PYTHONUNBUFFERED: "1" }
+        ressources: { cpu: 13m, memoire: 24Mi, memoireMax: 64Mi }
+        tmpfs: { /tmp: 64Mi }
+        fichiers: { /sink/sink.py: sink.py }
+
+  # Base de staging : postgres:17 avec données locales au nœud ovh-dev (Nomad : /opt/veridian-staging/notifuse/db).
+  db:
+    image: { depot: postgres, tag: "17-alpine" }   # IMPORTANT : sans cela, le composant hérite de l'image Notifuse
+    replicas: 1
+    utilisateur: 70            # uid de l'utilisateur postgres dans l'image alpine (à vérifier avec `id` dans l'image)
+    groupe: 70
+    priorite: veridian-staging
+    placement: { noeud: ovh-dev }
+    ports: { postgres: 5432 }
+    args: ["-c", "max_connections=300"]   # Nomad : même réglage (DB_MAX_CONNECTIONS doit tenir dans celui de PostgreSQL)
+    ressources: { cpu: 125m, memoire: 320Mi, memoireMax: 2048Mi }
+    tmpfs: { /var/run/postgresql: 16Mi, /tmp: 64Mi }
+    volumes: { donnees: { chemin: /var/lib/postgresql/data, taille: 10Gi } }   # TAILLE NON MESURÉE (ovh-dev injoignable par alias)
+    env: { TZ: UTC, POSTGRES_USER: postgres, POSTGRES_DB: notifuse_system }
+    envSecret:
+      POSTGRES_PASSWORD: { secret: notifuse-staging-pg, cle: POSTGRES_PASSWORD }
+    sondes:
+      pret: { toutesLes: 10 }  # sonde TCP sur le port postgres
+
+fichiersPublics:
+  sink.py: |
+    import sys
+    from threading import Event
+    from aiosmtpd.controller import Controller
+
+    class Sink:
+        async def handle_DATA(self, server, session, envelope):
+            print("---------- MESSAGE FOLLOWS ----------", flush=True)
+            print(f"sender: {envelope.mail_from}", flush=True)
+            for recipient in envelope.rcpt_tos:
+                print(f"recip: {recipient}", flush=True)
+                print(f"RCPT TO:<{recipient}>", flush=True)
+            sys.stdout.buffer.write(envelope.original_content)
+            sys.stdout.buffer.write(b"\n------------ END MESSAGE ------------\n")
+            sys.stdout.buffer.flush()
+            return "250 Message accepted for delivery"
+
+    controller = Controller(Sink(), hostname="0.0.0.0", port=1025)
+    controller.start()
+    try:
+        Event().wait()
+    finally:
+        controller.stop()

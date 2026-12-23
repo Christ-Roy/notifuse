@@ -1,0 +1,97 @@
+# Notifuse PROD (notifuse.app.veridian.site). Traduction de deploy/notifuse.nomad.hcl.
+# Tag : valeur vivante lue par `nomad job inspect notifuse` le 23/12/2026. La CI la remplace à chaque déploiement.
+# La valeur par défaut du HCL (v62.0-veridian.fc61df4a) ne correspond PAS à la prod vivante : elle n'est utilisée que sans -var.
+environnement: prod
+domaine: saas
+image:
+  tag: "v62.0-veridian.3e2224e1"   # image servie par la prod Nomad le 23/12 00:30Z
+
+composants:
+  notifuse:
+    ports: { boxsmtp: 5465 }   # prod seulement (boîtes louées, fiche 84)
+    sondes:
+      # Nomad : selfheal /health, 6 échecs de 15 s = 90 s (verrou des bases d'espace, fiche 50). Prod seulement.
+      vie: { http: /health, toutesLes: 15, delaiMax: 5, echecs: 6 }
+    replicas: 2            # Nomad : count = 2, un exemplaire par zone (spread soft). Le chart pose une PodDisruptionBudget.
+    priorite: veridian-prod  # Nomad priority 80. La PriorityClass doit exister dans le cluster.
+    placement: { role: app } # Nomad : constraint meta.role = app (nœuds `app`, label veridian.site/role-app)
+    ressources:
+      cpu: 200m            # Nomad 400 MHz, divisé par 2 selon le contrat
+      memoire: 64Mi        # Réservation Nomad (VER-270). Mesure : p99 48 Mio, pic 131 Mio sur 7 j. p95 non relevé ici.
+      memoireMax: 768Mi    # Nomad memory_max 768
+    videAvantArret: 30     # Nomad shutdown_delay 30 s (préStop)
+    arretMax: 60           # Nomad shutdown_delay 30 s + kill_timeout 30 s
+    routes:
+      - { nom: prod, hotes: [notifuse.app.veridian.site], priorite: 1000, middlewares: [nouvel-essai] }
+      - { nom: track, hotes: [track.agences-veridian.fr], priorite: 1000, middlewares: [nouvel-essai] }
+      # Lab : tailnet seul (Nomad : internal-only). Le chart pose interne-seulement, ce qui correspond.
+      - { nom: lab, hotes: [notifuse-lab.veridian.site], priorite: 1000, interne: true, middlewares: [nouvel-essai] }
+    env:
+      ENVIRONMENT: production
+      DEPLOY_ENV: prod
+      API_ENDPOINT: https://notifuse.app.veridian.site
+      # Base : pg-saas. Cible k3s : notifuse-pg.bases.svc:5432 (un nom par app, l infra le fait pointer vers Nomad puis k3s). Voir BASES.md.
+      # Aujourd'hui (Nomad) : 172.26.64.1:15432. Ne pas basculer sans le contrôle de BASES.md.
+      DB_HOST: notifuse-pg.bases.svc
+      DB_PORT: 5432
+      DB_USER: notifuse
+      DB_SSLMODE: verify-full
+      PGSSLROOTCERT: /ac/ca.crt
+      # Plafond par exemplaire (VER-270) : 2 x 45 = 90 connexions. La règle 14 du CLAUDE.md dit 80 : écart à trancher (BASES.md).
+      DB_MAX_CONNECTIONS: 45
+      DB_MAX_CONNECTIONS_PER_DB: 2
+      DB_CONNECTION_MAX_IDLE_TIME: 15s
+      DB_CONNECTION_MAX_LIFETIME: 5m
+      # Activité Mail vers le Hub : liste blanche d'espaces (fiche 98). Vider = ouvrir à tous (décision).
+      VERIDIAN_ACTIVITE_ENABLED: true
+      VERIDIAN_ACTIVITE_WORKSPACES: robertbrunon
+      VERIDIAN_ACCOUNT_GATE_SINCE: "2026-11-25T00:00:00Z"
+      VERIDIAN_CSP_MODE: enforce
+      VERIDIAN_MX_HOST: mx.veridian.site
+      VERIDIAN_MX_DOMAINS: messagerie-nord-776.fr=robertbrunon
+      # Réponses des profils Gmail (fiche 112).
+      VERIDIAN_REPLY_DOMAIN: reponses.veridian.site
+      # Boîtes louées : TLS terminé par Traefik (443 par nom), PROXY v2 exigé (la vraie IP du client).
+      VERIDIAN_IMAP_BEHIND_TLS_PROXY: true
+      VERIDIAN_IMAP_PROXY_PROTOCOL: true
+      VERIDIAN_BOX_HOST: imap.veridian.site
+      VERIDIAN_IMAP_PUBLIC_PORT: 443
+      VERIDIAN_BOX_SMTP_PORT: 5465
+      VERIDIAN_BOX_SMTP_HOST: smtp.veridian.site
+      VERIDIAN_BOX_SMTP_PUBLIC_PORT: 443
+      VERIDIAN_BOX_SMTP_PROXY_PROTOCOL: true
+      # Récepteur de courrier (fiche 29) : PROXY v2 exigé, TLS par l'application (STARTTLS, relaycert).
+      VERIDIAN_MX_PROXY_PROTOCOL: true
+      # IP de confiance pour le PROXY v2 : ICI L'IP VUE PAR NOTIFUSE SUR NOMAD (HAProxy sur ovh-prod). À RECALER avant la bascule.
+      # Vide = n'importe quel pair du réseau peut annoncer une adresse client (fiche 29, mesuré le 26/11).
+      VERIDIAN_MX_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32
+      VERIDIAN_IMAP_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32
+      VERIDIAN_BOX_SMTP_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32
+      # Tailnet : bastion et app-01 autorisés pour les intégrations IMAP et SMTP seulement (fiche 67). À recaler.
+      NOTIFUSE_TRUSTED_INTERNAL_HOSTS: 100.108.136.89,100.81.160.83
+      NOTIFUSE_WEBHOOK_TRUSTED_HOSTS: bridge.staging.veridian.site
+      VERIDIAN_OIDC_ISSUER: https://app.veridian.site/oidc
+    envSecret:
+      # Nom de la clé de l'environnement à gauche, clé du Secret à droite (les clés gardent le nom de la Variable Nomad).
+      SECRET_KEY: { secret: notifuse-app, cle: NOTIFUSE_SECRET_KEY }
+      ROOT_EMAIL: { secret: notifuse-app, cle: NOTIFUSE_ROOT_EMAIL }
+      HUB_WEBHOOK_URL: { secret: notifuse-app, cle: NOTIFUSE_HUB_WEBHOOK_URL }
+      HUB_WEBHOOK_SECRET: { secret: notifuse-app, cle: NOTIFUSE_HUB_WEBHOOK_SECRET }
+      SMTP_HOST: { secret: notifuse-app, cle: SMTP_HOST }
+      SMTP_PORT: { secret: notifuse-app, cle: SMTP_PORT }
+      SMTP_USERNAME: { secret: notifuse-app, cle: SMTP_USER }
+      SMTP_PASSWORD: { secret: notifuse-app, cle: SMTP_PASS }
+      SMTP_FROM_EMAIL: { secret: notifuse-app, cle: SMTP_ADMIN_EMAIL }
+      SMTP_FROM_NAME: { secret: notifuse-app, cle: SMTP_SENDER_NAME }
+      DB_PASSWORD: { secret: notifuse-pg, cle: PG_SAAS_PASSWORD }
+      HUB_API_SECRET_COURANT: { secret: notifuse-app, cle: HUB_API_SECRET_COURANT, facultatif: true }
+      HUB_API_SECRET_NEXT: { secret: notifuse-app, cle: HUB_API_SECRET_NEXT, facultatif: true }
+      HUB_INVITATION_SECRET_NOTIFUSE: { secret: notifuse-app, cle: HUB_INVITATION_SECRET_NOTIFUSE, facultatif: true }
+      VERIDIAN_OIDC_CLIENT_ID: { secret: notifuse-app, cle: VERIDIAN_OIDC_CLIENT_ID, facultatif: true }
+      VERIDIAN_OIDC_CLIENT_SECRET: { secret: notifuse-app, cle: VERIDIAN_OIDC_CLIENT_SECRET, facultatif: true }
+      HUB_MAIL_CLIENT_ID: { secret: notifuse-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_ID, facultatif: true }
+      HUB_MAIL_CLIENT_SECRET: { secret: notifuse-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_SECRET, facultatif: true }
+      CLASSIFIEUR_URL: { secret: notifuse-app, cle: CLASSIFIEUR_URL, facultatif: true }
+      CLASSIFIEUR_TOKEN: { secret: notifuse-app, cle: CLASSIFIEUR_TOKEN, facultatif: true }
+    # Certificat de l'AC de pg-saas (aucun secret) : Secret `pg-saas-ca`, clé ca.crt, monté en /ac.
+    fichiersSecrets: { /ac: pg-saas-ca }

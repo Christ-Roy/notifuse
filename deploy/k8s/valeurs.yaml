@@ -1,0 +1,49 @@
+# Notifuse (fork Veridian) : ce qui est commun à la prod et au staging.
+# Traduction de deploy/notifuse.nomad.hcl (prod) et deploy/notifuse-staging.nomad.hcl (staging).
+# PRÉPARATION : rien ici n'est appliqué. Nomad reste la prod tant que la bascule n'est pas décidée.
+# Secrets : aucune valeur dans ce dossier, les noms sont dans SECRETS.md. Points ouverts : COURRIER.md, BASES.md.
+app: notifuse              # surchargé en staging (notifuse-staging) : app = namespace
+environnement: prod        # surchargé en staging
+domaine: saas
+pullSecret: ghcr
+image:
+  depot: ghcr.io/christ-roy/notifuse-veridian
+
+composants:
+  notifuse:
+    utilisateur: 65534     # nobody, comme `user = "nobody"` en prod. Le Dockerfile n'a pas de USER (uid 0 par défaut).
+    ports: { http: 8081, smtp: 587, imap: 1993, mx: 2525, activite: 9464 }   # boxsmtp : prod seulement
+    tmpfs: { /tmp: 64Mi }  # Nomad : mount tmpfs /tmp de 64 Mio, rootfs en lecture seule
+    stableApres: 15        # Nomad : min_healthy_time 15 s
+    sondes:
+      # Nomad : service check /healthz (15 s, délai 5 s), readiness et Traefik.
+      pret: { http: /healthz, toutesLes: 15, delaiMax: 5, echecs: 2 }
+      # Nomad : selfheal check /health, 6 échecs de 15 s = 90 s avant redémarrage (verrou des bases d'espace, fiche 50).
+      # La sonde de vie (/health, 6 échecs de 15 s) est en valeurs-prod.yaml : prod seulement.
+    env:
+      SERVER_PORT: 8081
+      SERVER_HOST: 0.0.0.0
+      INTERNAL_API_ENDPOINT: http://localhost:8081
+      TELEMETRY: false
+      CHECK_FOR_UPDATES: false
+      VERIDIAN_DEFAULT_PLAN: free
+      DB_PREFIX: notifuse
+      DB_NAME: notifuse_system
+      TASK_SCHEDULER_ENABLED: true
+      TASK_SCHEDULER_INTERVAL: 20s
+      TASK_SCHEDULER_MAX_TASKS: 100
+      # Relais SMTP de soumission (fiche 71). Certificat géré par l'application (relaycert, stocké chiffré en base).
+      SMTP_BRIDGE_ENABLED: true
+      SMTP_BRIDGE_PORT: 587
+      SMTP_BRIDGE_DOMAIN: relais-smtp.veridian.site
+      SMTP_BRIDGE_TLS: starttls
+      VERIDIAN_RELAY_CERT_MANAGED: true
+      # Boîtes louées (fiche 84). Les réglages PROXY v2 et TLS-par-Traefik ne sont qu'en prod (valeurs-prod.yaml).
+      VERIDIAN_IMAP_ENABLED: true
+      VERIDIAN_IMAP_PORT: 1993
+      # Signature Hub v1 refusée (VER-264).
+      VERIDIAN_HMAC_REQUIRE_V2: true
+      # Métriques de l'activité Mail vers le Hub (fiche 98) : écouteur à part, jamais derrière Traefik.
+      VERIDIAN_ACTIVITE_METRICS_PORT: 9464
+    # Déploiement : Nomad fait un canari (canary 1, auto_promote, auto_revert). Le chart fait un RollingUpdate
+    # (maxUnavailable 0, maxSurge 1, minReadySeconds 15) sans retour arrière automatique : écart noté dans COURRIER.md.
