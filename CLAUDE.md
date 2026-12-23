@@ -63,9 +63,11 @@ brique = une fiche + une ligne d'index.
     l'adresse. Un utilisateur ne se crée, modifie, supprime qu'au Hub. → `45`, `80`, `89`
 13. **Toute route `/api/*` (et méthode) a une commande CLI, la CLI embarquée = son MANIFEST, `docs/API.md` est
    régénéré (`cli-coverage-check.sh --ecrire`).** Garde au pre-push et en CI. → `77`, `111`
-14. **Connexions PostgreSQL : `DB_MAX_CONNECTIONS=80` pour `max_connections=200` de pg-saas.** Une connexion
-    par workspace en permanence (~25) ; pool durci `pkg/pgdial`. Incident 14/11 → `81`
-15. **Base : pg-saas depuis le 09/11/2026** (`172.26.64.1:15432`, rôle `notifuse`). Chaque base workspace est
+14. **Connexions : `DB_MAX_CONNECTIONS=50` par exemplaire, × (exemplaires + 1) sous le `CONNECTION LIMIT 150`
+    du rôle** (posé dans la base, `veridian-cluster/docs/BASES.md` §10 ; les deux changent ensemble). Mesuré
+    le 23/12 par `/health` : 24 pools, 27 ouvertes, 3 en usage au plus. Aucune batterie qui crée des espaces ne
+    vise la prod (23/12 : ~65 `e2esso*` ont pris les 45 places, provision Hub en 500). → `81`
+15. **Base : `notifuse-pg.bases.svc` sur k3s depuis le 23/12** (rôle `notifuse`, TLS verify-full). Chaque base workspace est
     fermée à PUBLIC dès sa création (testé). Panne du 21/12 : une création d'espace
     ratée retirait à l'appli ses droits sur la base système ; aucun `REVOKE` sur des tables, nom de 20 caractères max. → `81`
 16. **Toute chaîne neuve de la console** : `lingui extract` (catalogues `.po` à jour) ET un `msgstr` français non
