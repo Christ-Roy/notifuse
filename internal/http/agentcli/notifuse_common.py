@@ -5440,8 +5440,8 @@ _PROD_DB_CONTAINER_CACHE = {}
 def _prod_db_container():
     if "name" in _PROD_DB_CONTAINER_CACHE:
         return _PROD_DB_CONTAINER_CACHE["name"]
-    rc, out_, err = _ssh(PROD_DB_HOST, "docker ps --format '{{.Names}}' | grep '^notifuse-db-'")
-    name = out_.strip().splitlines()[0].strip() if rc == 0 and out_.strip() else None
+    # 23/12/2026 : la base de Notifuse vit dans pg-saas ; plus de conteneur notifuse-db a retrouver par `docker ps`.
+    name = "pg-saas"
     _PROD_DB_CONTAINER_CACHE["name"] = name
     return name
 
@@ -5584,18 +5584,16 @@ def _queue_staleness(env, workspace, integrations):
     # distante sur l hote DB prod -> injection. Les ids Notifuse sont alphanumeriques.
     if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", workspace or ""):
         return {"mesuré": False, "raison": "id de workspace invalide (alphanumerique attendu), contrôle de file non lancé"}
-    container = _prod_db_container()
-    if not container:
-        return {"mesuré": False, "raison": "conteneur DB prod introuvable (docker ps) -- redeploy Dokploy recent ? nom non resolu."}
+    # 23/12/2026 : plus de `docker ps` / `docker exec` sur un conteneur notifuse-db (la base vit dans pg-saas) : la fonction commune pgsaas-sql.sh suit la table
+    # base -> grappe (CNPG ou ancienne), vrai login du role notifuse, et refuse une base figee (jamais une file perimee prise pour la verite).
     db = f"notifuse_ws_{workspace}"
-    rc, out_, err = _ssh(
-        PROD_DB_HOST,
-        f"docker exec {container} psql -U postgres -d {db} -tAc "
-        f"\"SELECT integration_id, payload->>'veridian_per_sender_daily_cap' AS sc, "
-        f"payload->>'veridian_per_recipient_daily_cap' AS rc, "
-        f"payload->>'veridian_provider_class_daily_cap' AS cc, count(*) "
-        f"FROM email_queue WHERE status='pending' GROUP BY 1,2,3,4;\"",
-    )
+    _sql = ("SELECT integration_id, payload->>'veridian_per_sender_daily_cap' AS sc, "
+            "payload->>'veridian_per_recipient_daily_cap' AS rc, "
+            "payload->>'veridian_provider_class_daily_cap' AS cc, count(*) "
+            "FROM email_queue WHERE status='pending' GROUP BY 1,2,3,4;")
+    import subprocess as _sp, os as _os
+    _p = _sp.run([_os.path.expanduser("~/nomad-veridian/scripts/pgsaas-sql.sh"), "notifuse", "notifuse", db, _sql], capture_output=True, text=True, timeout=60)
+    rc, out_, err = _p.returncode, _p.stdout, _p.stderr
     if rc != 0:
         return {"mesuré": False, "raison": f"ssh/psql échoué (rc={rc}): {err[:300]}"}
     by_integration = {}
