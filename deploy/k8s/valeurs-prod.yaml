@@ -20,7 +20,7 @@ composants:
     placement: { role: app } # Nomad : constraint meta.role = app (nœuds `app`, label veridian.site/role-app)
     ressources:
       cpu: 200m            # Nomad 400 MHz, divisé par 2 selon le contrat
-      memoire: 64Mi        # Réservation Nomad (VER-270). Mesure : p99 48 Mio, pic 131 Mio sur 7 j. p95 non relevé ici.
+      memoire: 160Mi       # Réservation Nomad (VER-270). Mesure : p99 48 Mio, pic 131 Mio sur 7 j. p95 non relevé ici.
       memoireMax: 768Mi    # Nomad memory_max 768
     videAvantArret: 30     # Nomad shutdown_delay 30 s (préStop)
     arretMax: 60           # Nomad shutdown_delay 30 s + kill_timeout 30 s
