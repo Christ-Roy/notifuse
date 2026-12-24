@@ -148,8 +148,7 @@ func sendRawEmailWithSettings(settings *domain.SMTPSettings, from string, to []s
 	// partagée (pkg/netguard) refuse toute IP interne APRÈS résolution, au
 	// moment de la connexion ; seuls nos relais de la liste d'exceptions
 	// explicite passent.
-	dialer := netguard.GuardDialer(&net.Dialer{Timeout: getSMTPDialTimeout()}, smtpDialAllowlist())
-	conn, err := dialer.Dial("tcp", addr)
+	conn, err := veridianDialSMTP(settings, addr) // + relais Google et TLS strict, fiche 115
 	if err != nil {
 		return preAcceptance(fmt.Errorf("failed to connect: %w", err))
 	}

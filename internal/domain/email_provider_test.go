@@ -2079,7 +2079,7 @@ func TestVeridianGmailHardMaxDailyCap(t *testing.T) {
 func TestEmailProvider_VeridianGmailProfileDailyCap(t *testing.T) {
 	gmail := EmailProvider{
 		Kind: EmailProviderKindSMTP,
-		SMTP: &SMTPSettings{Host: "smtp.gmail.com", Port: 587, AuthType: "basic"},
+		SMTP: &SMTPSettings{Host: "smtp.gmail.com", Port: 587, UseTLS: true, AuthType: "basic"},
 	}
 	assert.True(t, gmail.VeridianIsGmailProfile())
 	assert.Equal(t, VeridianGmailDefaultDailyCap, gmail.VeridianEffectiveProfileDailyCap())

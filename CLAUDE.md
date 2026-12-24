@@ -1,16 +1,15 @@
 # notifuse-veridian — fork Veridian de Notifuse
 
-Fork dur de [Notifuse](https://github.com/Notifuse/notifuse) (Go 1.26 + Postgres 17
+Fork dur de Notifuse (Go 1.26 + Postgres 17
 + React 18 + Vite + Ant Design). Branche de travail : `veridian` (push direct, la CI déploie) ;
 jamais de commit Veridian sur `main`. Stack : `README.md`.
 
-Court par design. Le détail d'une brique vit dans
-`docs/claude/NN-sujet.md` : **lire la fiche avant de toucher au sujet**, et une nouvelle
-brique = une fiche + une ligne d'index.
+Le détail vit dans `docs/claude/NN-sujet.md` : **lire la fiche avant de toucher au sujet** ;
+une brique neuve = une fiche + une ligne d'index.
 
 ## Les règles qui ne se discutent pas
 
-1. **Zéro contournement (règle d'or Veridian, gravée Robert 2026-06-10).** Jamais de
+1. **Zéro contournement (règle d'or, Robert, 10/06).** Jamais de
    cron bricolé, de store parallèle ou de job maison pour éviter l'API/la DB réelle de
    l'app. Un blocage (accès, credential) se débloque via le lead, il ne se contourne
    pas. Détail : CLAUDE.md racine `veridian-platform`.
@@ -32,7 +31,7 @@ brique = une fiche + une ligne d'index.
    domaine d'envoi. Les plafonds se résolvent UNE fois (`veridianResolveCapLimits`),
    partagée avec `VeridianEffectivePlan` (API `emailProfiles.overview`) : ne pas les
    recalculer ailleurs. Ces portes vivent en mémoire : seul l'exemplaire leader envoie (`101`).
-   → `03,04,08,19,21,22,23,25,27,28,29,30,31,32,38,54,56,100,101`
+   → index « Cold outbound » ci-dessous, et `54,56,100,101`
 5. **`DROP DATABASE` toujours `WITH (FORCE)`, et le record système supprimé AVANT la
    base (record-first).** Sinon la base workspace se recrée toute seule dans la
    seconde (le worker ré-élit un record encore vivant). Staging uniquement ;
@@ -161,7 +160,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
 - `107` **rythme des passerelles** : jitter 0,60 par espace, alternance `notifuse logs:alternance`
 - `69` plafonds et débits par défaut des 25 classes
-- `64` garde réseau partagée (`pkg/netguard`)
+- `64` garde réseau partagée (`pkg/netguard`) · `115` **relais Google interdit**, TLS strict vers le public
 - `67` hôtes internes de confiance, invitations · `68` self-service du propriétaire
 - `65` relances dans le fil du J0 · `66` pas de relance si le J0 n'est pas livré
 - `70` politique d'envoi par classe en données (presets JSON), priorité, stock par classe (V66)

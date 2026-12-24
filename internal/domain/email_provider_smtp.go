@@ -202,6 +202,10 @@ func (s *SMTPSettings) Validate(passphrase string) error {
 		return fmt.Errorf("SMTP configuration: %w", err)
 	}
 
+	if err := veridianValidateSMTPDestination(s); err != nil { // Veridian fiche 115 : relais Google, TLS strict
+		return err
+	}
+
 	// Veridian fork — garde-fou SkipTLSVerify : on n'autorise à désactiver la
 	// vérification du certificat que vers un host PRIVÉ (relai interne self-
 	// signed). Refusé vers un host public (réputation/MITM).

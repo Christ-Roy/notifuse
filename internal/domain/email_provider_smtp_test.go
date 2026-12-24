@@ -1,7 +1,9 @@
 package domain_test
 
 import (
+	"context"
 	"encoding/json"
+	"net"
 	"testing"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -747,4 +749,24 @@ func TestSMTPSettings_VeridianHubGmail(t *testing.T) {
 	assert.Equal(t, "acc1", back.VeridianHubMailAccountID)
 	raw, _ = json.Marshal(domain.SMTPSettings{Host: "smtp.exemple.fr", Port: 587})
 	assert.NotContains(t, string(raw), "veridian_hub", "omitempty : un profil ordinaire n'en porte pas trace")
+}
+
+// Veridian fiche 115 : Validate porte le verrou du relais Google et le TLS
+// strict (sans lui, un espace enregistrerait smtp-relay.gmail.com).
+func TestSMTPSettings_Validate_VeridianRelayGuardWired(t *testing.T) {
+	prev := domain.VeridianRelayIPResolver
+	domain.VeridianRelayIPResolver = func(context.Context, string) ([]net.IP, error) {
+		return []net.IP{net.ParseIP("142.251.127.28")}, nil
+	}
+	domain.VeridianResetRelayIPCache()
+	t.Cleanup(func() { domain.VeridianRelayIPResolver = prev; domain.VeridianResetRelayIPCache() })
+
+	relay := &domain.SMTPSettings{Host: "smtp-relay.gmail.com", Port: 587, UseTLS: true}
+	assert.ErrorContains(t, relay.Validate("test-passphrase"), "smtp-relay.gmail.com")
+
+	plain := &domain.SMTPSettings{Host: "203.0.114.10", Port: 587, UseTLS: false}
+	assert.ErrorContains(t, plain.Validate("test-passphrase"), "TLS")
+
+	ok := &domain.SMTPSettings{Host: "203.0.114.10", Port: 587, UseTLS: true}
+	assert.NoError(t, ok.Validate("test-passphrase"))
 }

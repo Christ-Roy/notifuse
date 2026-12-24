@@ -2555,3 +2555,14 @@ func TestSMTPService_SendEmail_VeridianHubGmailRemetLeMIMEAuHub(t *testing.T) {
 	err := service.SendEmail(context.Background(), request)
 	assert.ErrorIs(t, err, domain.ErrHubGmailQuota, "le plafond du Hub remonte tel quel, sans repli SMTP")
 }
+
+// Veridian fiche 115 : l'envoi passe par veridianDialSMTP. Texte clair vers une
+// adresse publique refusé avant toute connexion (Control précède le SYN).
+func TestSendRawEmailWithSettings_VeridianRefusesPlaintextToPublic(t *testing.T) {
+	stubServiceRelayIPs(t, "142.251.127.28")
+	s := &domain.SMTPSettings{Host: "203.0.114.10", Port: 587, UseTLS: false}
+	err := sendRawEmailWithSettings(s, "a@veridian.site", []string{"b@example.com"}, []byte("Subject: x\r\n\r\nx"), nil)
+	if err == nil || !strings.Contains(err.Error(), "STARTTLS") {
+		t.Fatalf("refus du texte clair attendu, obtenu %v", err)
+	}
+}
