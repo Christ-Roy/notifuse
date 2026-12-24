@@ -1039,6 +1039,14 @@
        "zonesStrictes": {
         "type": "boolean"
        },
+       "eviter": {
+        "type": "array",
+        "minItems": 1,
+        "description": "Machines a eviter si possible (preference souple) : elles servent encore si une autre tombe.",
+        "items": {
+         "type": "string"
+        }
+       },
        "tolerances": {
         "type": "array",
         "items": {
@@ -1172,7 +1180,7 @@
      "reservation": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Reserve memoire tenue par le VPA natif, en place. Par defaut conseil (rien n'est applique) ; auto sur decision, une fois l'usage connu.",
+      "description": "Reserve memoire tenue par le VPA natif, en place. Absent : aucun VPA dans ce chart, la politique centrale du cluster s'applique. mode auto (en place) ou conseil : ce depot fait foi.",
       "properties": {
        "mode": {
         "enum": [
