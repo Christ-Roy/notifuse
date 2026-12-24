@@ -99,5 +99,5 @@ La redirection vers l'interne n'est PAS prouvée en prod (aucun redirecteur publ
 abouties vers `bridge.staging.veridian.site` (100.81.x). Seule la vérification à la création jouait (contournable par redirection ou changement de DNS).
 Corrigé : `app.go` passe `nil`, le client vit dans `veridian_webhook_trusted.go` (30 s), et `TestAppWebhookDeliveryWorkerIsGuarded` éprouve le livreur ASSEMBLÉ.
 - **Exception d'opérateur** : `NOTIFUSE_WEBHOOK_TRUSTED_HOSTS` (noms exacts ; une entrée illisible vide la liste), port 443 seulement, jamais par redirection,
-  jamais boucle locale ni lien local, et jamais à la création d'un abonnement. Prod : `bridge.staging.veridian.site` ; staging : le Hub de staging.
+  jamais boucle locale ni lien local, et jamais à la création d'un abonnement. Prod : aucune depuis le 24/12/2026 (pont tunnel-bridge retiré, abonnement « Tunnel CRM Robert » déjà supprimé, clé `tunnel-bridge` révoquée, VER-301) ; staging : le Hub de staging.
 - Réessais : 30 s, 1, 2, 5, 15, 30 min, 1 h, 2 h, 6 h (10 essais), même `webhook-id` ; `Retry-After` non lu ; livraisons séquentielles.

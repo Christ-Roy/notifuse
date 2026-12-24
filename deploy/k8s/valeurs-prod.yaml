@@ -75,7 +75,6 @@ composants:
       VERIDIAN_BOX_SMTP_TRUSTED_PROXIES: 172.26.64.1/32,100.88.202.29/32,10.42.0.0/32,10.42.0.1/32,10.42.1.0/32,10.42.1.1/32,10.42.3.0/32,10.42.3.1/32
       # Tailnet : bastion et app-01 autorisés pour les intégrations IMAP et SMTP seulement (fiche 67). À recaler.
       NOTIFUSE_TRUSTED_INTERNAL_HOSTS: 100.108.136.89,100.81.160.83
-      NOTIFUSE_WEBHOOK_TRUSTED_HOSTS: bridge.staging.veridian.site
       VERIDIAN_OIDC_ISSUER: https://app.veridian.site/oidc
     envSecret:
       # Nom de la clé de l'environnement à gauche, clé du Secret à droite (les clés gardent le nom de la Variable Nomad).
