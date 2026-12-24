@@ -63,8 +63,8 @@ une brique neuve = une fiche + une ligne d'index.
 13. **Toute route `/api/*` (et méthode) a une commande CLI, la CLI embarquée = son MANIFEST, `docs/API.md` est
    régénéré (`cli-coverage-check.sh --ecrire`).** Garde au pre-push et en CI. → `77`, `111`
 14. **Connexions : `DB_MAX_CONNECTIONS=50` par exemplaire, × (exemplaires + 1) sous le `CONNECTION LIMIT 150`
-    du rôle** (posé dans la base, `veridian-cluster/docs/BASES.md` §10 ; les deux changent ensemble). Mesuré
-    le 23/12 (`/health`) : 27 ouvertes, 3 en usage. Aucune batterie qui crée des espaces contre la prod. → `81`
+    du rôle** (posé dans la base, `veridian-cluster/docs/BASES.md` §10 ; les deux changent ensemble).
+    Aucune batterie qui crée des espaces contre la prod. → `81`
 15. **Base : `notifuse-pg.bases.svc` sur k3s depuis le 23/12** (rôle `notifuse`). Chaque base workspace est
     fermée à PUBLIC dès sa création (testé). Aucun `REVOKE` sur des tables (panne du 21/12),
     nom de 20 caractères max. → `81`
@@ -156,7 +156,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `57` tableau de bord de prospection (lot 5) : `prospection.stats`
 - `58` dépilage équitable de `email_queue` : relances avant J0, tourniquet
 - `59` automations observables (conception) · `60` capacité d'un profil
-- `62` « pourquoi ça n'envoie pas » (V62) : `queue.explain` · `116` **pause par MX**
+- `62` « pourquoi ça n'envoie pas » (V62) : `queue.explain` · `116` **pause par MX** · `117` **premier contact vérifié** (ODH)
 - `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
 - `107` **rythme des passerelles** : jitter 0,60 par espace, alternance `notifuse logs:alternance`
 - `69` plafonds et débits par défaut des 25 classes

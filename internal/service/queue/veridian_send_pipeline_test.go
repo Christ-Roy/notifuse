@@ -258,3 +258,20 @@ func TestVeridianSendPipeline_ReleasesPacingWhenNothingLeaves(t *testing.T) {
 	p.Record(newSC(&released), SendResult{Err: errors.New("timeout after DATA")})
 	assert.Equal(t, 0, released, "issue ambiguë après DATA : le créneau reste consommé")
 }
+
+// La porte est BRANCHÉE dans le pipeline : un premier mail (J0) de séquence sans verdict s'arrête dès Pre, reporté.
+func TestVeridianSendPipeline_PreRunsVerificationGate(t *testing.T) {
+	env := newFMEnv(t)
+	SetVeridianVerificationChecker(&fakeVerification{applies: true, d: VeridianVerificationDecision{Reason: domain.VeridianReasonVerificationMissing}})
+	t.Cleanup(func() { SetVeridianVerificationChecker(nil) })
+	env.history.EXPECT().GetByContact(gomock.Any(), "ws-1", gomock.Any(), gomock.Any(), gomock.Any(), 0).Return(nil, 0, nil).AnyTimes()
+	env.autos.EXPECT().GetByID(gomock.Any(), "ws-1", fmAuto).Return(fmAutomation(domain.AutomationStatusLive), nil).AnyTimes()
+	env.queue.EXPECT().SetNextRetry(gomock.Any(), "ws-1", "q-1", gomock.Any()).Return(nil)
+
+	entry := fmEntry("j0a", "tpl-a")
+	ok := (&veridianSendPipeline{w: env.worker}).Pre(&SendContext{Workspace: &domain.Workspace{ID: "ws-1"}, Entry: entry})
+	assert.False(t, ok, "un premier contact sans verdict ne passe pas l'étape Pre")
+	require.Len(t, env.journal.rows, 1)
+	assert.Equal(t, domain.VeridianReasonVerificationMissing, env.journal.rows[0].Reason)
+	assert.Empty(t, env.exits)
+}

@@ -86,6 +86,11 @@ func (p *veridianSendPipeline) Pre(sc *SendContext) bool {
 	if !w.veridianFirstMailGate(workspace, entry) {
 		return false
 	}
+	// Veridian fork (24/12/2026, fiche 117) : un premier contact commercial ne part que si ODH admet l'adresse
+	// (verdict « existe », confirmé, frais). Sinon l'entrée reste en file avec sa raison. Cf. veridian_verification_gate.go.
+	if !w.veridianVerificationGate(workspace, entry) {
+		return false
+	}
 	return true
 }
 

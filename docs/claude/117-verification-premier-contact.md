@@ -1,0 +1,56 @@
+# 117. Un premier contact commercial ne part que sur une adresse vérifiée (24/12/2026)
+
+Demande de l'infra, relayée par Prospection. **En service en staging seulement** (espaces jetables `vgessai*`) ; la prod
+attend le feu vert de l'infra.
+
+## Pourquoi
+
+Le 24/12, l'automatisation `blogsanimauxj0` (robertbrunon) a été montée directement dans Notifuse (JWT propriétaire,
+13:55 UTC). 84 premiers contacts sont partis sans aucune vérification ; 15 n'ont pas été remis (17,9 %). Le verrou d'import
+d'acquisition (VER-309, `batch/import_audience_csv.py`, `split_by_verification`) tient, mais seulement pour ce qui passe par
+l'import. Le seul endroit par où tout passe est le worker.
+
+## Règle (`queue/veridian_verification_gate.go`, étape `Pre` du pipeline, après la porte du premier mail)
+
+1. **Concerné** : une séquence ou une campagne (`automation`, `broadcast`), dont le profil assigné n'est pas le
+   transactionnel réservé, vers un contact qui n'a **jamais reçu d'e-mail réussi de cet espace** (`message_history` :
+   `sent_at` posé, sans `failed_at`, sans rebond dur ni refus de politique ; un rebond mou compte comme reçu).
+   Une relance J+4/J+10 (J0 livré) n'est donc pas concernée. Le transactionnel et la boîte unifiée (`mail`) non plus.
+2. **Admis** : la vue ClickHouse ODH `odh.address_verifications_current` (dernier verdict par adresse) porte `existe`,
+   `confirmed = 1`, `checked_at` de moins de 30 jours. Même règle que VER-309 (`verification_gate.json`).
+3. **Sinon l'entrée RESTE en file**, jamais supprimée, le contact ne sort pas de la séquence. Raisons stables (visibles dans
+   `queue.explain`, `queue.entries`, `logs:decisions`) :
+   - `verification_missing` : aucun verdict ; `verification_stale` : verdict trop vieux ;
+   - `verification_refused` : verdict autre que `existe`, ou non confirmé, ou daté dans le futur ;
+   - `verification_unavailable` : source injoignable ou illisible, historique du contact illisible (essai dans 5 min).
+   Les trois premières se relisent toutes les heures : l'envoi repart seul quand ODH a vérifié l'adresse.
+   `queue:recompute --automation X` force la relecture.
+
+## Source et réglages (`internal/veridian/verifgate/`)
+
+- `VERIDIAN_VERIFICATION_GATE=on|off` (défaut off) ; `VERIDIAN_VERIFICATION_WORKSPACES` : ids séparés par des virgules,
+  `préfixe*`, ou `*` (tous). Un espace hors liste n'est pas concerné.
+- `VERIDIAN_VERIFICATION_CH_URL` (ClickHouse ODH, `http://100.96.29.49:28123`, réseau hôte de rise), `_CH_USER`
+  (`notifuse_verif`), `_CH_PASSWORD` (Secret, clé `ODH_VERIF_CH_PASSWORD`), `_CH_TABLE`, `_MAX_AGE_DAYS` (30).
+- **Fermeture par défaut** : porte demandée mais configuration illisible = elle s'applique PARTOUT et chaque lecture échoue
+  (`verification_unavailable`). Aucune lecture n'est traitée comme « admis ».
+- Requête HTTP en lecture seule, adresse en paramètre typé (`{email:String}`), délai 5 s. Verdict gardé 5 min par
+  exemplaire, une erreur jamais. `confirmed` est un UInt8 (0/1) : toute autre valeur est illisible.
+- Compte `notifuse_verif` : profil `notifuse_verif_profile` (readonly, 5 s, 1 fil, 2 M lignes), `SELECT` sur
+  `odh.address_verifications` et `_current` seulement. Vu rouge puis vert depuis un pod Notifuse le 24/12 : la vue répond,
+  `odh.company_master` et une écriture sont refusées, un mauvais mot de passe rend 403. Mot de passe :
+  `NOTIFUSE_ODH_VERIF_CH_PASSWORD` du coffre, scellé par `veridian-cluster/scripts/sceller-env.py`.
+
+## Épreuve
+
+- Tests : `verifgate/verifgate_test.go` (règle, configuration, cache, source HTTP, injection), `veridian_verification_gate_test.go`
+  (report sans sortie, hors périmètre, campagne, branchement dans `Pre` vu rouge en débranchant l'appel).
+- Staging : `scripts/e2e/verification-gate.py` (espace jetable, séquence live, puits local, verdicts d'essai écrits dans la vraie
+  table ODH avec `source_unit = notifuse-essai-<espace>` puis effacés). Sortie 0/1/2.
+
+## Avant la prod (décision de l'infra)
+
+- Périmètre : `robertbrunon` seul, ou `*`. Avec `*`, le premier mail d'une séquence de bienvenue d'un client (inscrit
+  volontaire, jamais vérifié par ODH) resterait en file : la liste explicite est le défaut sûr.
+- Tant que la table ODH est vide, tout premier contact des espaces visés reste en file : voulu.
+- Le 30 est une copie de `max_age_days` : la source unique serait une vue ODH qui porte la règle.

@@ -42,7 +42,23 @@ const (
 	VeridianReasonPacing = "pacing"
 	// 24/12/2026 (fiche 116) : l'hébergeur du destinataire (suffixe de ses MX) est en pause dans l'espace.
 	VeridianReasonMXPaused = "mx_paused"
+	// 24/12/2026 (fiche 117) : premier contact commercial sans verdict de vérification admis (ODH). L'entrée reste en
+	// file : aucun verdict, verdict périmé, verdict refusé (inexistante, non confirmé), ou source illisible.
+	VeridianReasonVerificationMissing     = "verification_missing"
+	VeridianReasonVerificationStale       = "verification_stale"
+	VeridianReasonVerificationRefused     = "verification_refused"
+	VeridianReasonVerificationUnavailable = "verification_unavailable"
 )
+
+// VeridianIsVerificationReason : le code appartient-il à la porte de vérification (fiche 117) ?
+func VeridianIsVerificationReason(r string) bool {
+	switch r {
+	case VeridianReasonVerificationMissing, VeridianReasonVerificationStale,
+		VeridianReasonVerificationRefused, VeridianReasonVerificationUnavailable:
+		return true
+	}
+	return false
+}
 
 // Raisons de SORTIE d'une relance dont le premier mail (J0) n'a pas été livré
 // (décision « exited » du journal, relance supprimée de la file, contact sorti de la
@@ -65,6 +81,8 @@ var VeridianQueueReasons = []string{
 	VeridianReasonGuardRetry, VeridianReasonAutomationPaused, VeridianReasonSendError,
 	VeridianReasonDeferredLegacy, VeridianReasonInFlight,
 	VeridianReasonRelayBlocklisted, VeridianReasonRelayUnverified, VeridianReasonPacing, VeridianReasonMXPaused,
+	VeridianReasonVerificationMissing, VeridianReasonVerificationStale, VeridianReasonVerificationRefused,
+	VeridianReasonVerificationUnavailable,
 }
 
 // Issues d'une décision.

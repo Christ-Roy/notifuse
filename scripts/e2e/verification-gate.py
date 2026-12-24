@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Essai rouge en staging (fiche 117) : un premier contact commercial sans verdict de vérification admis RESTE en file.
+
+Espace jetable vgessai…, profil SMTP branché sur le puits local de l'allocation staging (127.0.0.1:1025, aucun mail dehors),
+une séquence live (trigger list.subscribed → un e-mail). Quatre contacts @example.com entrent dans la séquence :
+  A sans verdict             → reste en file, raison verification_missing
+  B verdict frais confirmé   → part (témoin : la porte ne bloque pas tout)
+  C verdict de 40 jours      → reste en file, raison verification_stale
+  D « existe » non confirmé  → reste en file, raison verification_refused
+Puis A reçoit un verdict frais, la file de la séquence est recalculée : A part (le même contact passe dès qu'il est vérifié).
+
+Les verdicts d'essai sont écrits dans la VRAIE table ODH (odh.address_verifications, source_unit = notifuse-essai-<espace>),
+lue par le vrai compte de Notifuse (notifuse_verif) : la porte est éprouvée sur sa vraie source. Ils sont effacés à la fin,
+avec l'espace.
+
+Sortie : 0 la porte tient · 1 une case est fausse · 2 non abouti (rien n'est affirmé).
+Usage : verification-gate.py [--keep]     Dépend de notifuse-admin (env staging) et de kubectl (ClickHouse ODH)."""
+import argparse, json, os, re, subprocess, sys, time, uuid
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--keep", action="store_true")
+a = ap.parse_args()
+STAMP = str(int(time.time()))[-7:]
+WS = f"vgessai{STAMP}"
+UNIT = f"notifuse-essai-{WS}"
+KUBECTL = os.path.expanduser("~/.local/opt/k8s/kubectl")
+KENV = {**os.environ, "KUBECONFIG": os.path.expanduser("~/.kube/veridian.yaml")}
+MAIL = {k: f"vg-{k}-{STAMP}@example.com" for k in ("a", "b", "c", "d")}
+CACHE_TTL = 5 * 60  # durée de vie d'un verdict lu par Notifuse (verifgate.Checker.TTL)
+
+
+class NonAbouti(Exception):
+    pass
+
+
+def log(m):
+    print(f"[vg] {m}", file=sys.stderr, flush=True)
+
+
+def cli(*args, check=True):
+    p = subprocess.run(["notifuse-admin", "--env", "staging", *args], capture_output=True, text=True, timeout=180)
+    if check and p.returncode != 0:
+        raise NonAbouti(f"{' '.join(args[:3])} : {p.stdout[-300:]} {p.stderr[-300:]}")
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        return {"_texte": p.stdout + p.stderr, "_rc": p.returncode}
+
+
+def api(method, res, body=None, **params):
+    args = ["api", method, res, "--workspace", WS]
+    if body is not None:
+        args += ["--data", json.dumps(body)]
+    for k, v in params.items():
+        args += ["--param", f"{k}={v}"]
+    return cli(*args)
+
+
+def ch(sql):
+    """SQL d'administration ODH (écriture des verdicts d'essai), par l'entrée standard : aucun secret en argument."""
+    p = subprocess.run([KUBECTL, "-n", "odh", "exec", "-i", "odh-clickhouse-0", "-c", "clickhouse", "--", "sh", "-c",
+                        'clickhouse-client --port 29000 --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery'],
+                       input=sql, capture_output=True, text=True, timeout=60, env=KENV)
+    if p.returncode != 0:
+        raise NonAbouti(f"ClickHouse : {p.stderr.strip()[-300:]}")
+    return p.stdout.strip()
+
+
+def verdict_row(email, verdict, confirmed, age_days):
+    assert re.fullmatch(r"vg-[a-d]-\d{7}@example\.com", email)
+    ch(f"INSERT INTO odh.address_verifications (email, verdict, confirmed, checked_at, method, version, source_unit) VALUES "
+       f"('{email}', '{verdict}', {confirmed}, now64(3) - INTERVAL {age_days} DAY, 'essai-fiche-117', 'essai', '{UNIT}')")
+
+
+RESULT = []
+
+
+def case(name, cond, detail):
+    RESULT.append(bool(cond))
+    print(("OK    " if cond else "ÉCHEC ") + name + " : " + str(detail), flush=True)
+
+
+def wait(cond, seconds, every=10):
+    end = time.time() + seconds
+    while time.time() < end:
+        v = cond()
+        if v:
+            return v
+        time.sleep(every)
+    return cond()
+
+
+def sent():
+    d = api("GET", "/api/messages.list", workspace_id=WS, limit=50)
+    return {m.get("contact_email") for m in d.get("messages") or [] if m.get("sent_at") and not m.get("failed_at")}
+
+
+def reasons():
+    """{adresse: raison d'attente} des entrées en file de la séquence (queue.entries)."""
+    d = api("GET", "/api/veridian/queue.entries", workspace_id=WS, automation_id="seq", limit=50)
+    return {e.get("contact_email"): e.get("reason") for e in d.get("entries") or []}
+
+
+def explain_reasons():
+    """{raison: nombre} vu par queue.explain (ce que lit un opérateur)."""
+    d = api("GET", "/api/veridian/queue.explain", workspace_id=WS, group_by="reason")
+    return {g.get("reason"): g.get("count") for g in d.get("groups") or [] if g.get("count")}
+
+
+def prepare():
+    owner = f"vg-{STAMP}@e2e.veridian.site"
+    cli("provision", WS, "--email", owner, "--owner-hub-user-id", str(uuid.uuid5(uuid.NAMESPACE_URL, owner)))
+    integ = api("POST", "/api/workspaces.createIntegration", {"workspace_id": WS, "name": "puits", "type": "email", "provider": {
+        "kind": "smtp", "smtp": {"host": "127.0.0.1", "port": 1025, "use_tls": False}, "rate_limit_per_minute": 600,
+        "veridian_sending_window": {"start_hour": 0, "end_hour": 24, "timezone": "UTC"},
+        "senders": [{"id": "s1", "email": f"vg-bot-{STAMP}@agences-veridian.fr", "name": "Bot", "is_default": True}]}})["integration_id"]
+    w = api("GET", "/api/workspaces.get", id=WS)["workspace"]
+    hosts = {((i.get("email_provider") or {}).get("smtp") or {}).get("host") for i in w.get("integrations") or []}
+    if hosts != {"127.0.0.1"}:
+        raise NonAbouti(f"un profil ne vise pas le puits local ({hosts}) : rien n'est envoyé")
+    cli("integrations:verify", WS, "--id", integ, "--to", "essai@example.com")  # l'usage commercial exige un transport vérifié
+    api("POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": WS, "integration_id": integ, "usage": "commercial"})
+    api("POST", "/api/lists.create", {"workspace_id": WS, "id": "sequence", "name": "sequence", "is_double_optin": False, "is_public": False})
+    tree = {"id": "root", "type": "mjml", "attributes": {"version": "4.0.0"}, "children": [{"id": "b", "type": "mj-body", "children": [
+        {"id": "s", "type": "mj-section", "children": [{"id": "c", "type": "mj-column", "children": [{"id": "t", "type": "mj-text", "content": "Essai fiche 117"}]}]}]}]}
+    api("POST", "/api/templates.create", {"workspace_id": WS, "id": "tpl", "name": "tpl", "channel": "email", "category": "marketing",
+                                          "email": {"sender_id": "s1", "subject": "Essai porte de vérification", "visual_editor_tree": tree}})
+    api("POST", "/api/automations.create", {"workspace_id": WS, "automation": {
+        "id": "seq", "workspace_id": WS, "name": "seq", "status": "draft", "list_id": "sequence", "root_node_id": "t",
+        "trigger": {"event_kind": "list.subscribed", "list_id": "sequence", "frequency": "once"},
+        "nodes": [{"id": "t", "automation_id": "seq", "type": "trigger", "config": {}, "next_node_id": "e"},
+                  {"id": "e", "automation_id": "seq", "type": "email", "config": {"template_id": "tpl"}}]}})
+    api("POST", "/api/automations.activate", {"workspace_id": WS, "automation_id": "seq"})
+
+
+def run():
+    if ch(f"SELECT count() FROM odh.address_verifications WHERE source_unit = '{UNIT}'") != "0":
+        raise NonAbouti("verdicts d'essai déjà présents pour cet espace")
+    prepare()
+    verdict_row(MAIL["b"], "existe", 1, 0)
+    verdict_row(MAIL["c"], "existe", 1, 40)
+    verdict_row(MAIL["d"], "existe", 0, 0)
+    r = api("POST", "/api/contacts.import", {"workspace_id": WS, "subscribe_to_lists": ["sequence"],
+                                             "contacts": [{"email": e} for e in MAIL.values()]})
+    log(f"import : {(r.get('report') or {}).get('state') or r}")
+
+    want = {MAIL["a"]: "verification_missing", MAIL["c"]: "verification_stale", MAIL["d"]: "verification_refused"}
+    got = wait(lambda: (lambda s, q: (s, q) if MAIL["b"] in s and all(q.get(k) == v for k, v in want.items()) else None)(sent(), reasons()), 600)
+    s, q = got if got else (sent(), reasons())
+    case("B, verdict frais confirmé : part", MAIL["b"] in s, sorted(s))
+    for k, label in (("a", "A sans verdict"), ("c", "C verdict de 40 jours"), ("d", "D existe non confirmé")):
+        case(f"{label} : reste en file ({want[MAIL[k]]})", MAIL[k] not in s and q.get(MAIL[k]) == want[MAIL[k]], q.get(MAIL[k]))
+    ex = explain_reasons()
+    case("queue.explain montre les trois raisons", all(ex.get(r) == 1 for r in want.values()), ex)
+    dec = api("GET", "/api/veridian/decisions.list", workspace_id=WS, outcome="deferred", limit=50).get("decisions") or []
+    case("le journal des décisions porte la raison", any(d.get("reason") == "verification_missing" and d.get("contact_email") == MAIL["a"] for d in dec),
+         sorted({d.get("reason") for d in dec}))
+
+    # Le même contact, dès qu'il a un verdict frais : la file est recalculée après la durée de vie du cache, A part.
+    verdict_row(MAIL["a"], "existe", 1, 0)
+    log(f"verdict frais posé pour A ; attente du cache ({CACHE_TTL + 30} s) puis recalcul de la file")
+    time.sleep(CACHE_TTL + 30)
+    api("POST", "/api/veridian/queue.recompute", {"workspace_id": WS, "automation_id": "seq", "limit": 10})
+    s = wait(lambda: (lambda x: x if MAIL["a"] in x else None)(sent()), 300) or sent()
+    case("A, une fois vérifié : part", MAIL["a"] in s, sorted(s))
+    q = reasons()
+    case("C et D restent en file", MAIL["c"] not in s and MAIL["d"] not in s, {k: q.get(MAIL[k]) for k in ("c", "d")})
+
+
+def main():
+    sha = cli("version").get("git_sha") or cli("version").get("_texte", "")[:60]
+    log(f"espace {WS}, staging {sha}")
+    try:
+        run()
+    finally:
+        ch(f"DELETE FROM odh.address_verifications WHERE source_unit = '{UNIT}'")
+        reste = ch(f"SELECT count() FROM odh.address_verifications WHERE source_unit = '{UNIT}'")
+        log(f"verdicts d'essai restants : {reste}")
+        if not a.keep:
+            r = cli("wipe", "--ids", WS, check=False)
+            log(f"espace effacé : {str(r)[:120]}")
+    return 0 if RESULT and all(RESULT) else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except NonAbouti as e:
+        print(f"NON ABOUTI : {e}", file=sys.stderr)
+        sys.exit(2)

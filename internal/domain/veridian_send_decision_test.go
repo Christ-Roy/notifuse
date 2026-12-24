@@ -87,10 +87,22 @@ func TestVeridianQueueReasons_UniqueAndComplete(t *testing.T) {
 		VeridianReasonAnchorWait, VeridianReasonQuotaDenied, VeridianReasonRenderFailed,
 		VeridianReasonGuardRetry, VeridianReasonAutomationPaused, VeridianReasonSendError,
 		VeridianReasonDeferredLegacy, VeridianReasonInFlight, VeridianReasonPacing, VeridianReasonMXPaused,
+		VeridianReasonVerificationMissing, VeridianReasonVerificationStale, VeridianReasonVerificationRefused,
+		VeridianReasonVerificationUnavailable,
 	} {
 		assert.True(t, seen[r], "manque %s", r)
 	}
-	assert.Len(t, VeridianQueueReasons, 21)
+	assert.Len(t, VeridianQueueReasons, 25)
+}
+
+func TestVeridianIsVerificationReason(t *testing.T) {
+	for _, r := range []string{VeridianReasonVerificationMissing, VeridianReasonVerificationStale,
+		VeridianReasonVerificationRefused, VeridianReasonVerificationUnavailable} {
+		assert.True(t, VeridianIsVerificationReason(r), r)
+	}
+	for _, r := range []string{"", VeridianReasonMXPaused, "verification_other"} {
+		assert.False(t, VeridianIsVerificationReason(r), r)
+	}
 }
 
 func TestVeridianQueueGroupBy_Dimensions(t *testing.T) {

@@ -62,6 +62,12 @@ composants:
       VERIDIAN_MCP_AUDIENCE: https://notifuse.staging.veridian.site/api/mcp
       VERIDIAN_ACTIONS_AUDIENCE: https://notifuse.staging.veridian.site/api/veridian/actions
       VERIDIAN_OIDC_ISSUER: https://hub.staging.veridian.site/oidc
+      # Fiche 117 : porte de vérification au premier contact commercial, en service sur les seuls espaces jetables de
+      # l'essai (scripts/e2e/verification-gate.py). Compte ClickHouse ODH en lecture seule sur les verdicts.
+      VERIDIAN_VERIFICATION_GATE: "on"
+      VERIDIAN_VERIFICATION_WORKSPACES: "vgessai*"
+      VERIDIAN_VERIFICATION_CH_URL: http://100.96.29.49:28123
+      VERIDIAN_VERIFICATION_CH_USER: notifuse_verif
     envSecret:
       SECRET_KEY: { secret: notifuse-staging-app, cle: NOTIFUSE_SECRET_KEY }
       ROOT_EMAIL: { secret: notifuse-staging-app, cle: NOTIFUSE_ROOT_EMAIL }
@@ -78,6 +84,7 @@ composants:
       HUB_MAIL_CLIENT_SECRET: { secret: notifuse-staging-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_SECRET, facultatif: true }
       CLASSIFIEUR_URL: { secret: notifuse-staging-app, cle: CLASSIFIEUR_URL, facultatif: true }
       CLASSIFIEUR_TOKEN: { secret: notifuse-staging-app, cle: CLASSIFIEUR_TOKEN, facultatif: true }
+      VERIDIAN_VERIFICATION_CH_PASSWORD: { secret: notifuse-staging-app, cle: ODH_VERIF_CH_PASSWORD, facultatif: true }
     # smtp-sink (cul-de-sac E2E cold) : annexe du pod, partage le réseau de Notifuse, écoute 127.0.0.1:1025.
     # Le code Python est dans fichiersPublics (ConfigMap). Pas de pip sur le bastion : installation dans /tmp (tmpfs).
     annexes:
