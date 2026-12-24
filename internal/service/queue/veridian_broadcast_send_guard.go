@@ -35,6 +35,13 @@ func (w *EmailQueueWorker) veridianBroadcastSendAllowed(workspace *domain.Worksp
 		w.discardBroadcastEntry(workspace.ID, entry, "contact_replied")
 		return false
 	}
+	if reason, err := w.veridianAddressSuppressed(workspace.ID, email); err != nil {
+		w.retryBroadcastGuard(workspace.ID, entry, fmt.Errorf("suppression lookup: %w", err))
+		return false
+	} else if reason != "" {
+		w.discardBroadcastEntry(workspace.ID, entry, reason)
+		return false
+	}
 
 	listID := strings.TrimSpace(entry.Payload.ListID)
 	if listID == "" {

@@ -143,7 +143,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `05` pixel par classe · `11` domaine de suivi aligné · `15` spintax · `26` anti-hash par classe · `33` pixel par infra
 
 **Cold outbound — IMAP, bounce, réponses**
-- `16` IMAP self-service · `17` rebond NDR → suppression · `18` réponse du prospect → sortie de séquence
+- `16` IMAP self-service · `17` rebond NDR → suppression (garde finale : tout l'espace) · `18` réponse du prospect → sortie de séquence
 - `78` redirection des réponses de prospects par profil (V69)
 - `13` E2E lifecycle cold
 

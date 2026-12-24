@@ -54,6 +54,14 @@ func (w *EmailQueueWorker) veridianAutomationSendAllowed(workspace *domain.Works
 		w.discardAutomationEntry(workspace.ID, entry, "contact_replied")
 		return false
 	}
+	// 24/12/2026 : rebond dur ou plainte connus dans l'espace, toutes listes (veridian_suppression_guard.go).
+	if reason, err := w.veridianAddressSuppressed(workspace.ID, email); err != nil {
+		w.retryAutomationGuard(workspace.ID, entry, fmt.Errorf("suppression lookup: %w", err))
+		return false
+	} else if reason != "" {
+		w.discardAutomationEntry(workspace.ID, entry, reason)
+		return false
+	}
 	// 23/12/2026 : avant une RELANCE, relever la boîte tout de suite (une réponse arrivée depuis la dernière relève
 	// n'est pas encore connue), puis relire l'état de réponse. Voir veridian_reply_probe.go.
 	arrived, err := w.veridianReplyArrivedBeforeFollowUp(workspace.ID, automation, entry)

@@ -287,3 +287,35 @@ func TestAutomationFinalGuard_ProbeOnlyForFollowUpsAndNeverBlocks(t *testing.T) 
 		})
 	}
 }
+
+// 24/12/2026 : une séquence SANS liste vers une adresse en rebond dur passait la garde (9 relances
+// parties en décembre). L'adresse morte dans l'espace bloque désormais, avec la raison pour l'exécuteur.
+func TestAutomationFinalGuard_HardBouncedAddressNeverReachesSMTP(t *testing.T) {
+	for _, reason := range []string{"bounced", "complained"} {
+		t.Run(reason, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			queueRepo := mocks.NewMockEmailQueueRepository(ctrl)
+			w, automationRepo, _, replyRepo, failed := suppressionWorker(t, ctrl, queueRepo)
+			checker := &fakeSuppression{reason: reason}
+			SetVeridianSuppressionChecker(checker)
+			t.Cleanup(func() { SetVeridianSuppressionChecker(nil) })
+
+			entry := &domain.EmailQueueEntry{ID: "relance-morte", SourceType: domain.EmailQueueSourceAutomation, SourceID: "auto-1",
+				ContactEmail: " Dead@Example.FR ", MessageID: "m1"}
+			automationRepo.EXPECT().GetByID(gomock.Any(), "ws-1", "auto-1").Return(&domain.Automation{ID: "auto-1", Status: domain.AutomationStatusLive}, nil)
+			replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "dead@example.fr").Return(false, nil)
+			queueRepo.EXPECT().Delete(gomock.Any(), "ws-1", "relance-morte").Return(nil)
+
+			if w.veridianAutomationSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {
+				t.Fatal("une adresse en rebond dur ou en plainte ne doit rien recevoir")
+			}
+			if len(*failed) != 1 || (*failed)[0] != "contact_"+reason {
+				t.Fatalf("l'exécuteur doit apprendre la sortie, reçu %v", *failed)
+			}
+			if len(checker.asked) != 1 || checker.asked[0] != "dead@example.fr" {
+				t.Fatalf("adresse interrogée normalisée attendue, reçu %v", checker.asked)
+			}
+		})
+	}
+}

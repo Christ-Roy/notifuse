@@ -87,3 +87,21 @@ porte de la fiche 66 lit l'effet du rebond sur le J0, qui n'était jamais posé)
   denied » est classé Hard (`domain.veridianIsRelayAccessDenied`) : le serveur du destinataire
   n'héberge pas le domaine. Le 5.4.1 garde la règle d'octobre, un 4.x reste temporaire. Rapports
   passés rejoués le 23/11 (35 contacts, sauvegarde `~/sauvegardes-manuelles/notifuse-ver220-rebonds-*/relay-access-denied/`).
+
+## Garde finale : adresse morte dans tout l'espace (24/12/2026)
+
+**Trou mesuré** : en décembre, 9 relances de séquence sont parties vers des adresses déjà en
+`HardBounce` (animalsd 3, greenbeamcraft 4, guilhemjacquet 1, nkierikillian 1), presque toutes
+rebondies de nouveau. Deux causes : le déclencheur de `message_history` ne passe en `bounced` que la
+ligne de liste du message rebondi (le contact restait `active` sur la liste de la séquence), et la
+garde finale d'automation laissait passer une séquence sans liste.
+
+**Correctif** : `internal/veridian/suppression` (lecteur) branché par
+`queue.SetVeridianSuppressionChecker`. Juste avant l'appel fournisseur, pour une automation ET un
+broadcast : un rebond dur (`bounce_type ILIKE 'hard%'`) ou une plainte connus dans l'espace, toutes
+listes et tous envois, retirent la ligne (`contact_bounced`, `contact_complained`) et sortent le
+contact. Un rebond temporaire ne bloque pas (même définition que le réservoir). Lecture en échec :
+la ligne est reportée, jamais envoyée à l'aveugle. Le transactionnel n'est pas concerné.
+
+Portée : un espace. Le blocage d'une adresse morte ENTRE espaces de clients différents est porté par
+la chaîne ODH (retours de campagne, verdicts de rebond), pas par Notifuse.

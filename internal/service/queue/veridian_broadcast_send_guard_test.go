@@ -79,3 +79,22 @@ func TestBroadcastFinalGuard_StoppedContactNeverReachesSMTPSink(t *testing.T) {
 		})
 	}
 }
+
+// Une campagne vers une adresse en rebond dur sur une AUTRE liste ne part pas non plus.
+func TestBroadcastFinalGuard_HardBouncedElsewhereNeverReachesSMTP(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	queueRepo := mocks.NewMockEmailQueueRepository(ctrl)
+	w, _, _, replyRepo, _ := suppressionWorker(t, ctrl, queueRepo)
+	w.finalSendGuardsConfigured = true
+	SetVeridianSuppressionChecker(&fakeSuppression{reason: "bounced"})
+	t.Cleanup(func() { SetVeridianSuppressionChecker(nil) })
+	entry := &domain.EmailQueueEntry{ID: "b1", SourceType: domain.EmailQueueSourceBroadcast, SourceID: "bc-1",
+		ContactEmail: "dead@example.fr", Payload: domain.EmailQueuePayload{ListID: "list-2"}}
+	replyRepo.EXPECT().HasReplied(gomock.Any(), "ws-1", "dead@example.fr").Return(false, nil)
+	queueRepo.EXPECT().Delete(gomock.Any(), "ws-1", "b1").Return(nil).AnyTimes()
+	queueRepo.EXPECT().MarkAsFailed(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	if w.veridianBroadcastSendAllowed(&domain.Workspace{ID: "ws-1"}, entry) {
+		t.Fatal("une adresse en rebond dur ne doit pas recevoir la campagne")
+	}
+}
