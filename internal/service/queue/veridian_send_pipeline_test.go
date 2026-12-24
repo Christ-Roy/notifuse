@@ -275,3 +275,17 @@ func TestVeridianSendPipeline_PreRunsVerificationGate(t *testing.T) {
 	assert.Equal(t, domain.VeridianReasonVerificationMissing, env.journal.rows[0].Reason)
 	assert.Empty(t, env.exits)
 }
+
+// L'arrêt automatique est BRANCHÉ dans Pre : une séquence coupée arrête l'entrée à cette étape.
+func TestVeridianSendPipeline_PreRunsAutoPauseGate(t *testing.T) {
+	env := newFMEnv(t)
+	SetVeridianAutoPauseChecker(&fakeAutoPause{paused: true})
+	t.Cleanup(func() { SetVeridianAutoPauseChecker(nil) })
+	env.history.EXPECT().GetByContact(gomock.Any(), "ws-1", gomock.Any(), gomock.Any(), gomock.Any(), 0).Return(nil, 0, nil).AnyTimes()
+	env.autos.EXPECT().GetByID(gomock.Any(), "ws-1", fmAuto).Return(fmAutomation(domain.AutomationStatusLive), nil).AnyTimes()
+
+	ok := (&veridianSendPipeline{w: env.worker}).Pre(&SendContext{Workspace: &domain.Workspace{ID: "ws-1"}, Entry: fmEntry("j0a", "tpl-a")})
+	assert.False(t, ok, "séquence coupée : l'entrée s'arrête à Pre")
+	require.Len(t, env.journal.rows, 1)
+	assert.Equal(t, domain.VeridianReasonAutomationPaused, env.journal.rows[0].Reason)
+}

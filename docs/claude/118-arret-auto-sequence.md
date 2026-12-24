@@ -1,0 +1,49 @@
+# 118. Une séquence commerciale s'arrête seule au-delà de 5 % de non-remises (24/12/2026)
+
+Demande de l'infra, relayée par Prospection, même chantier que la fiche 117. **En service en staging seulement** ; la
+prod attend le feu vert de l'infra (`VERIDIAN_AUTOPAUSE` absent = éteint).
+
+## Pourquoi
+
+`blogsanimauxj0` (robertbrunon), 24/12 : 84 envois, 15 rejets définitifs (10 « Relay access denied », 5 boîtes
+inexistantes). Rien ne l'a arrêtée, et Notifuse n'avait compté que 7 rejets : les 8 autres étaient rangés en refus de
+politique (cause ci-dessous). Avec cet arrêt, la séquence se coupait vers le 20e envoi.
+
+## Règle (`internal/veridian/autopause`, appelée par `queue/veridian_autopause_gate.go`, étape `Pre`)
+
+- Au dépilage d'une entrée de séquence (pas une campagne, pas le profil transactionnel réservé), on compte dans
+  `message_history` les envois de la séquence (`sent_at`) et leurs non-remises définitives : `HardBounce`, `bounced_at`
+  sans libellé mou ni politique, et `PolicyBounce` dont le diagnostic contient « relay access » (lignes d'avant le
+  correctif).
+- **Au moins 20 envois et rejets > 5 %** (strictement) : pause par le chemin natif, dans une transaction (verrou de la
+  séquence, déclencheur retiré, statut `paused`, file `PauseBySourceTx`), coupure écrite dans
+  `veridian_automation_autopause` (V98, base d'espace). Rien n'est supprimé, aucun contact ne sort.
+- **Réarmement** : le compte repart de la dernière coupure. Relancée par un humain (`automations:activate`), la séquence
+  a 20 envois devant elle avant d'être réévaluée.
+- **Fusible** : une lecture en échec laisse passer (journal « évaluation impossible »). Une séquence saine est relue au
+  plus une fois par minute et par exemplaire.
+- Réglages : `VERIDIAN_AUTOPAUSE=on|off`, `VERIDIAN_AUTOPAUSE_MIN_SENT` (20), `VERIDIAN_AUTOPAUSE_MAX_RATE_PCT` (5).
+
+## Où ça se voit
+
+- `queue:explain` : la file de la séquence en `automation_paused` ; `logs:decisions --reason automation_paused` : le
+  détail (« N non-remises définitives sur M envois »).
+- Journaux : ligne `AUTOMATION_AUTO_PAUSED` (champs `workspace_id`, `automation_id`, `detail`), relevée par l'alerte
+  critique `vrd-mail-sequence-coupee` (`veridian-cluster/plateforme/alertes/groupes/veridian-notifuse-activite.yaml`),
+  qui dit quoi faire. Expression éprouvée contre Loki le 24/12 (témoin sur une ligne réelle, règle à 0).
+
+## « Relay access denied » rangé en politique : le diagnostic était coupé
+
+Le classement savait déjà que « Relay access denied » (5.7.x) est une adresse morte (VER-220,
+`domain/veridian_bounce_relay_denied.go`). Mais `pkg/veridian_ndr` lisait `Diagnostic-Code` ligne par ligne : Postfix
+replie la ligne vers 78 caractères (RFC 3464 suit le pliage de RFC 5322), et avec une adresse longue le texte arrivait en
+« … : Relay access », « … : Relay » ou « … : ». Correctif : `pkg/veridian_ndr/veridian_unfold.go` (`diagnosticField`)
+joint les lignes de continuation, sur le chemin structuré et sur le repli heuristique. Vu rouge sur l'ancien parseur.
+Les 8 lignes déjà écrites gardent leur texte coupé : le compte ci-dessus les reprend par « relay access ».
+
+## Épreuve
+
+- Tests : `autopause_test.go` (seuil, configuration, coupure par le chemin natif, cache, séquence déjà en pause, lecture en
+  échec), `autopause_pg_test.go` (vraie base d'espace : compte réel, coupure écrite, réarmement), gate et branchement dans
+  `Pre` (`veridian_autopause_gate_test.go`, `veridian_send_pipeline_test.go`), `pkg/veridian_ndr/veridian_unfold_test.go`.
+- Staging : `scripts/e2e/autopause.py` (espace jetable, puits local, rejets écrits comme le fait la chaîne des rebonds).

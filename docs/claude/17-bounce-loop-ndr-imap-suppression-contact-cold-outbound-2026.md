@@ -105,3 +105,10 @@ la ligne est reportée, jamais envoyée à l'aveugle. Le transactionnel n'est pa
 
 Portée : un espace. Le blocage d'une adresse morte ENTRE espaces de clients différents est porté par
 la chaîne ODH (retours de campagne, verdicts de rebond), pas par Notifuse.
+
+## Diagnostic replié (24/12/2026)
+
+`Diagnostic-Code` peut tenir sur plusieurs lignes (pliage RFC 5322, Postfix replie vers 78 caractères). Le parseur n'en
+lisait que la première : « 554 5.7.1 <adresse longue>: Relay access denied » devenait « … : Relay access », et l'adresse
+morte (VER-220) restait en refus de politique (8 rejets sur 15 de `blogsanimauxj0`). `pkg/veridian_ndr/veridian_unfold.go`
+joint les lignes de continuation. Détail et compte de l'arrêt automatique : fiche 118.

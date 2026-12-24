@@ -95,7 +95,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `72` commandes de vérité (relever plutôt que croire)
 - `49` commandes tests (Makefile, PostgreSQL `testpg`)
 - `41` sync upstream
-- `42` déploiement GitOps Nomad · `101` **deux exemplaires, un seul leader** ; Traefik : nom neuf · `103` **écarts réparés seuls**
+- `42` déploiement GitOps · `101` **deux exemplaires, un seul leader** ; Traefik : nom neuf · `103` **écarts réparés seuls**
 - `43` tests E2E Veridian
 
 **Sécurité & API**
@@ -143,7 +143,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `05` pixel par classe · `11` domaine de suivi aligné · `15` spintax · `26` anti-hash par classe · `33` pixel par infra
 
 **Cold outbound — IMAP, bounce, réponses**
-- `16` IMAP self-service · `17` rebond NDR → suppression (garde : tout l'espace) · `18` réponse du prospect → sortie de séquence
+- `16` IMAP self-service · `17` rebond NDR → suppression (garde : l'espace) · `18` réponse du prospect → sortie de séquence
 - `78` redirection des réponses de prospects par profil (V69)
 - `13` E2E lifecycle cold
 
@@ -156,7 +156,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `57` tableau de bord de prospection (lot 5) : `prospection.stats`
 - `58` dépilage équitable de `email_queue` : relances avant J0, tourniquet
 - `59` automations observables (conception) · `60` capacité d'un profil
-- `62` « pourquoi ça n'envoie pas » (V62) : `queue.explain` · `116` **pause par MX** · `117` **premier contact vérifié** (ODH)
+- `62` « pourquoi ça n'envoie pas » (V62) : `queue.explain` · `116` **pause par MX** · `117` **premier contact vérifié** · `118` **arrêt auto à 5 %**
 - `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
 - `107` **rythme des passerelles** : jitter 0,60 par espace, alternance `notifuse logs:alternance`
 - `69` plafonds et débits par défaut des 25 classes

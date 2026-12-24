@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Essai rouge en staging (fiche 118) : une séquence commerciale au-delà de 5 % de non-remises se met en pause seule.
+
+Espace jetable apessai… (hors de la porte de vérification, fiche 117), profil SMTP sur le puits local de l'allocation
+staging (127.0.0.1:1025, aucun mail dehors). Deux séquences live :
+  témoin  : 25 premiers envois, 1 rejet définitif (4 %)   → 10 nouveaux contacts PARTENT
+  coupée  : 25 premiers envois, 3 rejets définitifs (12 %) → la séquence passe en pause seule, les 10 nouveaux attendent
+            (automation_paused dans queue.explain et le journal des décisions)
+Puis la séquence coupée est relancée : le compte repart de la coupure, les 10 en attente partent.
+
+Les rejets sont écrits dans message_history de la base de l'espace jetable (staging), comme les écrit la chaîne des
+rebonds (bounced_at + HardBounce ; « Relay access denied » rangé en PolicyBounce, cas d'avant le correctif) : le staging
+n'a ni relais ni boîte de retour. Ce qui est éprouvé est la coupure, sur le vrai worker.
+
+Sortie : 0 tient · 1 une case est fausse · 2 non abouti.   Usage : autopause.py [--keep]"""
+import argparse, json, os, subprocess, sys, time, uuid
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--keep", action="store_true")
+a = ap.parse_args()
+STAMP = str(int(time.time()))[-7:]
+WS = f"apessai{STAMP}"
+KUBECTL = os.path.expanduser("~/.local/opt/k8s/kubectl")
+KENV = {**os.environ, "KUBECONFIG": os.path.expanduser("~/.kube/veridian.yaml")}
+RESULT = []
+
+
+class NonAbouti(Exception):
+    pass
+
+
+def log(m):
+    print(f"[ap] {m}", file=sys.stderr, flush=True)
+
+
+def cli(*args, check=True):
+    p = subprocess.run(["notifuse-admin", "--env", "staging", *args], capture_output=True, text=True, timeout=180)
+    if check and p.returncode != 0:
+        raise NonAbouti(f"{' '.join(args[:3])} : {p.stdout[-300:]} {p.stderr[-300:]}")
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        return {"_texte": p.stdout + p.stderr, "_rc": p.returncode}
+
+
+def api(method, res, body=None, **params):
+    args = ["api", method, res, "--workspace", WS]
+    if body is not None:
+        args += ["--data", json.dumps(body)]
+    for k, v in params.items():
+        args += ["--param", f"{k}={v}"]
+    return cli(*args)
+
+
+def sql(q):
+    """Base de l'espace JETABLE du staging, seulement."""
+    assert WS.startswith("apessai")
+    p = subprocess.run([KUBECTL, "-n", "notifuse-staging", "exec", "-i", "deploy/notifuse-staging-db", "--",
+                        "psql", "-U", "postgres", "-d", f"notifuse_ws_{WS}", "-v", "ON_ERROR_STOP=1", "-Atq"],
+                       input=q, capture_output=True, text=True, timeout=60, env=KENV)
+    if p.returncode != 0:
+        raise NonAbouti(f"psql : {p.stderr.strip()[-300:]}")
+    return p.stdout.strip()
+
+
+def case(name, cond, detail):
+    RESULT.append(bool(cond))
+    print(("OK    " if cond else "ÉCHEC ") + name + " : " + str(detail), flush=True)
+
+
+def wait(cond, seconds, every=10):
+    end = time.time() + seconds
+    while time.time() < end:
+        v = cond()
+        if v:
+            return v
+        time.sleep(every)
+    return cond()
+
+
+def mails(seq, lot, n):
+    return [f"ap-{seq}-{lot}{i}-{STAMP}@example.com" for i in range(n)]
+
+
+def sent_count(seq):
+    return int(sql(f"SELECT count(*) FROM message_history WHERE automation_id = '{seq}' AND sent_at IS NOT NULL") or 0)
+
+
+def status(seq):
+    return (api("GET", "/api/automations.get", workspace_id=WS, automation_id=seq).get("automation") or {}).get("status")
+
+
+def prepare():
+    owner = f"ap-{STAMP}@e2e.veridian.site"
+    cli("provision", WS, "--email", owner, "--owner-hub-user-id", str(uuid.uuid5(uuid.NAMESPACE_URL, owner)))
+    integ = api("POST", "/api/workspaces.createIntegration", {"workspace_id": WS, "name": "puits", "type": "email", "provider": {
+        "kind": "smtp", "smtp": {"host": "127.0.0.1", "port": 1025, "use_tls": False}, "rate_limit_per_minute": 600,
+        "veridian_sending_window": {"start_hour": 0, "end_hour": 24, "timezone": "UTC"},
+        "senders": [{"id": "s1", "email": f"ap-bot-{STAMP}@agences-veridian.fr", "name": "Bot", "is_default": True}]}})["integration_id"]
+    w = api("GET", "/api/workspaces.get", id=WS)["workspace"]
+    hosts = {((i.get("email_provider") or {}).get("smtp") or {}).get("host") for i in w.get("integrations") or []}
+    if hosts != {"127.0.0.1"}:
+        raise NonAbouti(f"un profil ne vise pas le puits local ({hosts}) : rien n'est envoyé")
+    cli("integrations:verify", WS, "--id", integ, "--to", "essai@example.com")
+    api("POST", "/api/veridian/emailProfiles.setUsage", {"workspace_id": WS, "integration_id": integ, "usage": "commercial"})
+    tree = {"id": "root", "type": "mjml", "attributes": {"version": "4.0.0"}, "children": [{"id": "b", "type": "mj-body", "children": [
+        {"id": "s", "type": "mj-section", "children": [{"id": "c", "type": "mj-column", "children": [{"id": "t", "type": "mj-text", "content": "Essai fiche 118"}]}]}]}]}
+    api("POST", "/api/templates.create", {"workspace_id": WS, "id": "tpl", "name": "tpl", "channel": "email", "category": "marketing",
+                                          "email": {"sender_id": "s1", "subject": "Essai arrêt automatique", "visual_editor_tree": tree}})
+    for seq in ("temoin", "coupee"):
+        api("POST", "/api/lists.create", {"workspace_id": WS, "id": seq, "name": seq, "is_double_optin": False, "is_public": False})
+        api("POST", "/api/automations.create", {"workspace_id": WS, "automation": {
+            "id": seq, "workspace_id": WS, "name": seq, "status": "draft", "list_id": seq, "root_node_id": "t",
+            "trigger": {"event_kind": "list.subscribed", "list_id": seq, "frequency": "once"},
+            "nodes": [{"id": "t", "automation_id": seq, "type": "trigger", "config": {}, "next_node_id": "e"},
+                      {"id": "e", "automation_id": seq, "type": "email", "config": {"template_id": "tpl"}}]}})
+        api("POST", "/api/automations.activate", {"workspace_id": WS, "automation_id": seq})
+
+
+def enroll(seq, emails):
+    api("POST", "/api/contacts.import", {"workspace_id": WS, "subscribe_to_lists": [seq], "contacts": [{"email": e} for e in emails]})
+
+
+def reject(emails, relay=False):
+    """Rejets définitifs, écrits comme la chaîne des rebonds les écrit."""
+    lst = ",".join("'" + e + "'" for e in emails)
+    if relay:
+        sql(f"UPDATE message_history SET bounce_type = 'PolicyBounce', status_info = 'Bounce 5.7.1 smtp; 554 5.7.1 <x>: Relay access' WHERE contact_email IN ({lst})")
+    else:
+        sql(f"UPDATE message_history SET bounced_at = now(), bounce_type = 'HardBounce', status_info = 'Bounce 5.1.1 smtp; 550 5.1.1 User unknown' WHERE contact_email IN ({lst})")
+
+
+def run():
+    prepare()
+    for seq in ("temoin", "coupee"):
+        enroll(seq, mails(seq, "a", 25))
+    n = wait(lambda: (lambda t, c: (t, c) if t >= 25 and c >= 25 else None)(sent_count("temoin"), sent_count("coupee")), 600)
+    if not n:
+        raise NonAbouti(f"les 25 premiers envois ne sont pas partis : témoin {sent_count('temoin')}, coupée {sent_count('coupee')}")
+    log("25 + 25 premiers envois partis ; rejets écrits : témoin 1, coupée 3 (dont 1 « Relay access » rangé en politique)")
+    reject(mails("temoin", "a", 1))
+    reject(mails("coupee", "a", 2))
+    reject(mails("coupee", "a", 3)[2:], relay=True)
+    time.sleep(70)  # une séquence saine est relue au plus une fois par minute
+    for seq in ("temoin", "coupee"):
+        enroll(seq, mails(seq, "b", 10))
+
+    t = wait(lambda: (lambda x: x if x >= 35 else None)(sent_count("temoin")), 600) or sent_count("temoin")
+    case("témoin (4 %) : les 10 nouveaux partent, la séquence reste live", t >= 35 and status("temoin") == "live", f"{t} envois, {status('temoin')}")
+    st = wait(lambda: (lambda s: s if s == "paused" else None)(status("coupee")), 300) or status("coupee")
+    c = sent_count("coupee")
+    case("coupée (12 %) : la séquence passe en pause seule", st == "paused", st)
+    case("coupée : aucun des 10 nouveaux ne part", c == 25, f"{c} envois")
+    ex = api("GET", "/api/veridian/queue.explain", workspace_id=WS, group_by="automation,reason")
+    paused = sum(g.get("count") or 0 for g in ex.get("groups") or [] if g.get("automation_id") == "coupee" and g.get("reason") == "automation_paused")
+    case("queue.explain montre la file en automation_paused", paused >= 9, [(g.get("automation_id"), g.get("reason"), g.get("count")) for g in ex.get("groups") or []])
+    dec = api("GET", "/api/veridian/decisions.list", workspace_id=WS, reason="automation_paused", limit=20).get("decisions") or []
+    case("le journal des décisions porte le détail", any("3 non-remises définitives sur 25 envois" in (d.get("detail") or "") for d in dec),
+         [d.get("detail") for d in dec[:2]])
+    cut = sql("SELECT envois || '/' || rejets FROM veridian_automation_autopause WHERE automation_id = 'coupee'")
+    case("la coupure est écrite (25 envois, 3 rejets)", cut == "25/3", cut)
+
+    api("POST", "/api/automations.activate", {"workspace_id": WS, "automation_id": "coupee"})
+    log("séquence coupée relancée par l'opérateur ; le compte repart de la coupure")
+    c = wait(lambda: (lambda x: x if x >= 35 else None)(sent_count("coupee")), 600) or sent_count("coupee")
+    case("relancée : réarmée, les 10 en attente partent", c >= 35 and status("coupee") == "live", f"{c} envois, {status('coupee')}")
+
+
+def main():
+    log(f"espace {WS}, staging {cli('version').get('git_sha')}")
+    try:
+        run()
+    finally:
+        if not a.keep:
+            log(f"espace effacé : {str(cli('wipe', '--ids', WS, check=False))[:120]}")
+    return 0 if RESULT and all(RESULT) else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except NonAbouti as e:
+        print(f"NON ABOUTI : {e}", file=sys.stderr)
+        sys.exit(2)

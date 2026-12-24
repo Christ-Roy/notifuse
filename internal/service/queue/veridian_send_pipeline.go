@@ -91,6 +91,11 @@ func (p *veridianSendPipeline) Pre(sc *SendContext) bool {
 	if !w.veridianVerificationGate(workspace, entry) {
 		return false
 	}
+	// Veridian fork (24/12/2026, fiche 118) : une séquence commerciale dont les non-remises définitives dépassent le
+	// seuil se met en pause d'elle-même (chemin natif). Cf. veridian_autopause_gate.go.
+	if !w.veridianAutoPauseGate(workspace, entry) {
+		return false
+	}
 	return true
 }
 

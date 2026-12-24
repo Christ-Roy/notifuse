@@ -51,6 +51,7 @@ var Reserved = map[int]string{
 	95: "Classe",
 	96: "Prosp",
 	97: "MXPause",
+	98: "ArretAut",
 }
 
 // Spec décrit une migration Veridian. Les listes d'instructions sont jouées dans l'ordre, dans une
