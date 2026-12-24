@@ -28,6 +28,11 @@ est lu et montré par le Hub : garder ce nom.
 Un compte sans `hub_user_id` n'est plus atteint par un geste du Hub tant qu'il n'est pas relié : par `issue-magic-link`, `sync-member`, `attach-member`
 ou `provision` avec `email_proven`. `users/sync` ne relie pas (il cherche par l'identifiant seul). Compter, sans nommer : `notifuse-admin hub:users`
 (`hub_user_id` null). 25/11 : 10 sur 30, dont 7 membres d'un espace vivant.
+**Course du 24/12** : le Hub a poussé `users/sync` (nom) dans la même seconde que l'`organisations/sync` qui reliait la
+personne (`sync-member`, `updated_at` 19:03:54.636). Le `users/sync` est arrivé avant le lien : 404 `user_not_in_app`,
+tenu pour définitif par le Hub, nom jamais écrit. Mail suit le contrat (jamais par l'adresse) ; le correctif est au Hub :
+relier d'abord (organisations/sync), puis pousser l'identité, ou rejouer un `not_in_app` après une synchronisation
+d'organisation. Mesure du 24/12 : 30 comptes vivants, 23 reliés (aucun à un autre identifiant), 2 connus du Hub sans lien.
 
 ## Épreuves
 `veridian_hub_member_test.go` : adresse changée puis reprise par un compte neuf, chaque geste ; vu échouer avec la recherche par adresse (remove,
