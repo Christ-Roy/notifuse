@@ -99,3 +99,72 @@ composants:
       CLASSIFIEUR_TOKEN: { secret: notifuse-app, cle: CLASSIFIEUR_TOKEN, facultatif: true }
     # Certificat de l'AC de pg-saas (aucun secret) : Secret `pg-saas-ca`, clé ca.crt, monté en /ac.
     fichiersSecrets: { /ac: pg-saas-ca }
+
+  # Fiche 116 (24/12/2026) : chaque matin avant la fenêtre d'envoi, dit si la pause par MX d'ilumphotos peut être levée.
+  # Sur rise : son adresse de sortie EST celle du relais (57.129.37.209). Levée PROPOSÉE (règle Grafana
+  # vrd-mail-pause-mx-levable), jamais automatique. Non abouti (témoin muet) : le Job échoue (règle vrd-k8s-job-echoue).
+  # Rejouer à la main : yq '.fichiersPublics["garde-pause-mx.sh"]' deploy/k8s/valeurs-prod.yaml | ssh rise 'docker run --rm -i --user 65534 alpine:3.21 sh -s'
+  garde-pause-mx:
+    type: cron
+    role: "Chaque matin, regarde si l'adresse du relais d'ilumphotos est sortie de la liste UCEPROTECT et si l'hébergeur espagnol lui répond, pour proposer de lever la pause par MX."
+    planification: "35 7 * * *"
+    image: { depot: alpine, tag: "3.21" }
+    utilisateur: 65534
+    placement: { noeud: veridian-rise-01 }
+    commande: [/bin/sh, /garde/garde-pause-mx.sh]
+    fichiers: { /garde/garde-pause-mx.sh: garde-pause-mx.sh }
+    ressources: { cpu: 10m, memoire: 16Mi, memoireMax: 32Mi }
+    dureeMax: 300
+    essais: 0
+
+# Scripts montés en ConfigMap (aucun secret).
+fichiersPublics:
+  garde-pause-mx.sh: |
+    #!/bin/sh
+    # garde-pause-mx.sh (fiche 116, 24/12/2026) : dit chaque jour si la pause par MX d'ilumphotos peut être LEVÉE.
+    # Tourne sur rise (veridian-rise-01), dont l'adresse de sortie est celle du relais : 57.129.37.209.
+    # Cause mesurée par l'infra le 24/12 : l'adresse est sur UCEPROTECT niveau 2 (bloc OVH 57.129.0.0/17) et le port 25
+    # de l'hébergeur espagnol ne lui répond pas ; depuis nos autres machines, il répond 220.
+    #
+    # Sortie (une ligne JSON, service notifuse-pause-mx, relue par la règle Grafana vrd-mail-pause-mx-levable) :
+    #   verdict=tient    : liste encore présente ou port 25 muet : la pause reste, rien à faire (code 0)
+    #   verdict=levable  : les deux au vert : PROPOSE la levée, la commande exacte est dans la ligne (code 0)
+    #   NON ABOUTI       : un témoin n'a pas répondu (DNS, sortie 25) : on ne conclut rien (code 2, le Job échoue)
+    # Variables : IP_SORTIE, MX (liste), SUFFIXES (liste), ESPACE.
+    set -u
+    IP_SORTIE="${IP_SORTIE:-57.129.37.209}"
+    MX="${MX:-mx.serviciodecorreo.es mx.buzondecorreo.com}"
+    SUFFIXES="${SUFFIXES:-serviciodecorreo.es buzondecorreo.com}"
+    ESPACE="${ESPACE:-ilumphotos}"
+    TEMOIN_25="${TEMOIN_25:-gmail-smtp-in.l.google.com}"
+
+    non_abouti() { echo "{\"service\":\"notifuse-pause-mx\",\"verdict\":\"non_abouti\",\"raison\":\"$1\"}"; exit 2; }
+
+    # Première adresse 127.x d'une réponse DNS (busybox nslookup), vide sinon.
+    dnsbl() { nslookup "$1" 2>/dev/null | awk '/^Address/ { a=$NF; sub(/:.*/, "", a); if (a ~ /^127\./) { print a; exit } }'; }
+
+    # Bannière SMTP d'un hôte (première ligne), vide si muet.
+    banniere() { (sleep 8) | nc -w 10 "$1" 25 2>/dev/null | head -1 | tr -d '\r"\\'; }
+
+    # Témoins : la méthode doit savoir voir une adresse listée, et la sortie 25 doit marcher ailleurs.
+    [ "$(dnsbl 2.0.0.127.dnsbl-2.uceprotect.net)" = "127.0.0.2" ] || non_abouti "témoin UCEPROTECT niveau 2 (127.0.0.2) non vu"
+    case "$(banniere "$TEMOIN_25")" in 220*) ;; *) non_abouti "sortie 25 de rise muette vers le témoin $TEMOIN_25" ;; esac
+
+    inverse=$(echo "$IP_SORTIE" | awk -F. '{print $4"."$3"."$2"."$1}')
+    if [ -n "$(dnsbl "$inverse.dnsbl-2.uceprotect.net")" ]; then l2=listee; else l2=propre; fi
+
+    ports=""; muets=0
+    for h in $MX; do
+      b=$(banniere "$h")
+      case "$b" in 220*) ports="$ports $h=220" ;; *) ports="$ports $h=muet"; muets=$((muets + 1)) ;; esac
+    done
+    ports=$(echo "$ports" | sed 's/^ //')
+
+    if [ "$l2" = propre ] && [ "$muets" -eq 0 ]; then
+      cmd=""
+      for s in $SUFFIXES; do cmd="$cmd notifuse-admin --env prod mx:pause-delete $ESPACE --suffix $s ;"; done
+      echo "{\"service\":\"notifuse-pause-mx\",\"verdict\":\"levable\",\"ip\":\"$IP_SORTIE\",\"uceprotect_l2\":\"$l2\",\"port25\":\"$ports\",\"proposition\":\"PAUSE_MX_LEVABLE : lever la pause ($cmd)\"}"
+    else
+      echo "{\"service\":\"notifuse-pause-mx\",\"verdict\":\"tient\",\"ip\":\"$IP_SORTIE\",\"uceprotect_l2\":\"$l2\",\"port25\":\"$ports\"}"
+    fi
+    exit 0

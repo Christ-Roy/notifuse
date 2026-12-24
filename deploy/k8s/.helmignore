@@ -1,1 +1,2 @@
-*.md
+# A la racine seulement : un config/*.md peut etre livre dans un ConfigMap (24/12, OpenClaw arrete par « *.md »)
+/*.md

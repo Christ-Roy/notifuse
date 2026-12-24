@@ -28,3 +28,12 @@ de classe propre.
 
 **Ne pas.** Changer le relais ou l'adresse d'envoi pour contourner un filtrage : c'est une décision de Robert.
 Une pause se lève quand l'hébergeur répond de nouveau à l'IP du relais (mesure de l'infra).
+
+**Levée proposée chaque matin (24/12).** Cause mesurée par l'infra depuis nos cinq machines : 57.129.37.209 (rise) est
+la seule sur UCEPROTECT niveau 2 (bloc OVH 57.129.0.0/17), et la seule à qui l'hébergeur ne répond pas sur le port 25.
+On ne paie pas de retrait (loi 1 ; la liste vise le bloc d'OVH). Le CronJob `notifuse-garde-pause-mx` (valeurs-prod,
+script dans `fichiersPublics`, sur `veridian-rise-01` car son adresse de sortie est celle du relais, 07:35) dit :
+`tient` (rien à faire), `levable` (ligne `PAUSE_MX_LEVABLE` avec la commande exacte, règle Grafana
+`vrd-mail-pause-mx-levable` dans veridian-cluster), ou non abouti si un témoin (127.0.0.2 de la liste, bannière 220 de
+Gmail) ne répond pas (le Job échoue, `vrd-k8s-job-echoue`). Levée jamais automatique. Rejouer à la main :
+`yq '.fichiersPublics["garde-pause-mx.sh"]' deploy/k8s/valeurs-prod.yaml | ssh rise 'docker run --rm -i --user 65534 alpine:3.21 sh -s'`.

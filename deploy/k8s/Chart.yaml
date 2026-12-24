@@ -4,4 +4,4 @@ description: "Deploiement k3s de notifuse, rendu par la bibliotheque veridian-li
 type: application
 version: 1.0.0
 dependencies:
-  - { name: veridian-lib, version: 1.4.0, repository: "" }   # archive vendorisee dans charts/ : ni registre ni jeton (scripts/chart-depot.sh du cluster la remet a jour)
+  - { name: veridian-lib, version: 1.6.1, repository: "" }   # archive vendorisee dans charts/ : ni registre ni jeton (scripts/chart-depot.sh du cluster la remet a jour)

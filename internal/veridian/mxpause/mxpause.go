@@ -61,15 +61,17 @@ func (s Store) List(ctx context.Context, workspaceID string) ([]Pause, error) {
 	return out, rows.Err()
 }
 
-// Set pose (ou met à jour) une pause.
-func (s Store) Set(ctx context.Context, workspaceID string, p Pause) error {
+// Set pose (ou met à jour) une pause et rend sa date de création.
+func (s Store) Set(ctx context.Context, workspaceID string, p Pause) (time.Time, error) {
 	db, err := s.WS.GetConnection(ctx, workspaceID)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
-	_, err = db.ExecContext(ctx, `INSERT INTO veridian_mx_pause (mx_suffix, raison, par) VALUES ($1, $2, $3)
-		ON CONFLICT (mx_suffix) DO UPDATE SET raison = EXCLUDED.raison, par = EXCLUDED.par`, p.Suffix, p.Reason, p.By)
-	return err
+	var created time.Time
+	err = db.QueryRowContext(ctx, `INSERT INTO veridian_mx_pause (mx_suffix, raison, par) VALUES ($1, $2, $3)
+		ON CONFLICT (mx_suffix) DO UPDATE SET raison = EXCLUDED.raison, par = EXCLUDED.par
+		RETURNING cree_le`, p.Suffix, p.Reason, p.By).Scan(&created)
+	return created, err
 }
 
 // Delete lève une pause ; false si elle n'existait pas.
@@ -279,9 +281,11 @@ func (s *Service) Set(ctx context.Context, workspaceID, suffix, reason string) (
 	if user != nil {
 		p.By = user.Email
 	}
-	if err := s.store.Set(ctx, workspaceID, p); err != nil {
+	created, err := s.store.Set(ctx, workspaceID, p)
+	if err != nil {
 		return nil, err
 	}
+	p.CreatedAt = created
 	s.checker.Invalidate(workspaceID)
 	return &p, nil
 }

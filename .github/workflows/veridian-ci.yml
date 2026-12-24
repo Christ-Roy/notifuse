@@ -943,7 +943,7 @@ jobs:
       # SERVIE (/api/version.tag) et revient en arriere sur ecart. Argo CD synchronise seul (automated, selfHeal).
       - name: "Deploy staging k3s (action deployer : tag dans deploy/k8s/valeurs-staging.yaml)"
         id: deployer
-        uses: Christ-Roy/fusion-dependabot/deployer@6a750f5551fd86073916b587c030adcedbeefdab
+        uses: Christ-Roy/fusion-dependabot/deployer@699b1731a4f18aeed1e310681977fe661840156c
         with:
           tag: ${{ needs.build.outputs.image_tag }}
           fichier: deploy/k8s/valeurs-staging.yaml
@@ -1387,7 +1387,7 @@ jobs:
       # retour arriere automatique sur ecart (le job echoue ; `rollback` ne sert qu'aux e2e-prod rouges).
       - name: "Promotion prod k3s (action deployer : tag dans deploy/k8s/valeurs-prod.yaml, attente de la version servie)"
         id: deployer
-        uses: Christ-Roy/fusion-dependabot/deployer@6a750f5551fd86073916b587c030adcedbeefdab
+        uses: Christ-Roy/fusion-dependabot/deployer@699b1731a4f18aeed1e310681977fe661840156c
         with:
           tag: ${{ needs.build.outputs.image_tag }}
           fichier: deploy/k8s/valeurs-prod.yaml

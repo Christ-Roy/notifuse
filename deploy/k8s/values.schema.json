@@ -1054,6 +1054,10 @@
      "stableApres": {
       "type": "integer"
      },
+     "role": {
+      "type": "string",
+      "maxLength": 200
+     },
      "planification": {
       "type": "string"
      },
@@ -1163,6 +1167,27 @@
        "type": "integer",
        "minimum": 30000,
        "maximum": 32767
+      }
+     },
+     "reservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Reserve memoire tenue par le VPA natif, en place. Par defaut conseil (rien n'est applique) ; auto sur decision, une fois l'usage connu.",
+      "properties": {
+       "mode": {
+        "enum": [
+         "auto",
+         "conseil"
+        ]
+       },
+       "min": {
+        "type": "string",
+        "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+       },
+       "max": {
+        "type": "string",
+        "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti)$"
+       }
       }
      },
      "recuperation": {

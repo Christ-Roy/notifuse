@@ -3,7 +3,7 @@ name: k8s (rendu et validation)
 # Genere par scripts/chart-depot.sh du depot veridian-cluster (ne pas modifier a la main).
 on:
   pull_request: { paths: ['deploy/k8s/**'] }
-  push: { branches: [main, veridian], paths: ['deploy/k8s/**'] }
+  push: { branches: [main, master, veridian], paths: ['deploy/k8s/**'] }
 permissions: { contents: read }
 jobs:
   rendu:

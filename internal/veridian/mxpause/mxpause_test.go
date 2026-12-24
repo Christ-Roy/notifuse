@@ -77,8 +77,11 @@ func TestStore_List(t *testing.T) {
 
 func TestStore_Set(t *testing.T) {
 	s, mock := mockStore(t)
-	mock.ExpectExec("INSERT INTO veridian_mx_pause").WithArgs("serviciodecorreo.es", "filtrage", "ops").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.Set(context.Background(), "ws", Pause{Suffix: "serviciodecorreo.es", Reason: "filtrage", By: "ops"}))
+	at := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
+	mock.ExpectQuery("INSERT INTO veridian_mx_pause").WithArgs("serviciodecorreo.es", "filtrage", "ops").WillReturnRows(sqlmock.NewRows([]string{"cree_le"}).AddRow(at))
+	got, err := s.Set(context.Background(), "ws", Pause{Suffix: "serviciodecorreo.es", Reason: "filtrage", By: "ops"})
+	require.NoError(t, err)
+	assert.Equal(t, at, got, "la date de création réelle est rendue")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -188,9 +191,10 @@ func TestService_Set(t *testing.T) {
 	var ve *ValidationError
 	require.ErrorAs(t, err, &ve, "un TLD seul est refusé")
 
-	mock.ExpectExec("INSERT INTO veridian_mx_pause").WithArgs("mx.serviciodecorreo.es", "relais refusé", "ops@veridian.site").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("INSERT INTO veridian_mx_pause").WithArgs("mx.serviciodecorreo.es", "relais refusé", "ops@veridian.site").WillReturnRows(sqlmock.NewRows([]string{"cree_le"}).AddRow(time.Now()))
 	p, err := svc.Set(context.Background(), "ws", "MX.ServicioDeCorreo.es", "relais refusé")
 	require.NoError(t, err)
+	assert.False(t, p.CreatedAt.IsZero(), "la réponse porte la date de création")
 	assert.Equal(t, "mx.serviciodecorreo.es", p.Suffix, "le suffixe est gardé tel que normalisé")
 }
 
