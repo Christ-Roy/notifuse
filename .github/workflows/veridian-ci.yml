@@ -96,7 +96,7 @@ jobs:
     name: Constitution CI §1 (mapping source↔test)
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Run check-test-mapping.sh
@@ -172,8 +172,8 @@ jobs:
     name: Console build & intégrité chunks
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Install console deps
@@ -193,7 +193,7 @@ jobs:
           chmod +x scripts/ci/check-console-build.sh
           scripts/ci/check-console-build.sh
       - name: Upload console/dist/ pour le job suivant (e2e-console-prod-smoke)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: console-dist
           path: console/dist
@@ -220,8 +220,8 @@ jobs:
     name: Console — tests unitaires (vitest)
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
@@ -293,7 +293,7 @@ jobs:
 
       - name: Upload rapport vitest
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: vitest-console-report
           path: vitest-console.json
@@ -323,14 +323,14 @@ jobs:
     needs: console-build
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Install console deps
         run: cd console && npm ci --no-audit --no-fund
       - name: Récupère le dist/ depuis console-build (pas de rebuild)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: console-dist
           path: console/dist
@@ -353,7 +353,7 @@ jobs:
           CI: '1'
       - name: Upload playwright-report en cas d'échec
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-report-prod-smoke
           path: console/playwright-report-prod-smoke
@@ -363,7 +363,7 @@ jobs:
     name: Compose validate (staging + prod)
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Validate compose files
         run: |
           chmod +x scripts/ci/generate-compose.sh
@@ -382,7 +382,7 @@ jobs:
     name: Constitution CI §12 (migrations Expand & Contract)
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Run check-migration-safety.sh
@@ -416,7 +416,7 @@ jobs:
     name: Lint workflows (Loi 7 hébergé + garde fork des jobs JIT)
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Lint workflows
         run: |
           chmod +x scripts/ci/lint-workflows.sh
@@ -432,8 +432,8 @@ jobs:
     name: CVE scan (npm audit)
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
@@ -521,8 +521,8 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
@@ -588,9 +588,9 @@ jobs:
       contents: read
       security-events: write  # pour upload SARIF dans GitHub Security tab
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Trivy fs scan
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -606,14 +606,14 @@ jobs:
           # Cf. .trivyignore.yaml + todo/2026-05-19-ci-trivy-allowlist-yaml.md
           trivyignores: '.trivyignore.yaml'
       - name: Upload SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
         if: always()
         continue-on-error: true  # ship fast — SARIF upload non bloquant
         with:
           sarif_file: 'trivy-fs.sarif'
           category: 'trivy-fs'
       - name: Fail on HIGH/CRITICAL dependency vulnerabilities
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -630,11 +630,11 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0  # gitleaks scan tout l'historique court
       - name: Run gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Mode redact : ne pas exposer les secrets dans les logs publics
@@ -666,9 +666,9 @@ jobs:
       # changement -> faux positif documente 2026-05-18.
       image_digest: ${{ steps.push.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -711,7 +711,7 @@ jobs:
 
       - name: Build image (chargée en local, PAS publiée)
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           # === Veridian patch 2026-09-07 — PUBLIER APRÈS AVOIR SCANNÉ ===
@@ -783,7 +783,7 @@ jobs:
       # - SARIF upload → GitHub Security tab pour drill-down.
       # - SBOM CycloneDX artifact → traçabilité supply-chain.
       - name: Trivy scan image — HIGH/CRITICAL + SARIF
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: notifuse-a-scanner:${{ github.run_id }}
           severity: 'CRITICAL,HIGH'
@@ -792,7 +792,7 @@ jobs:
           exit-code: '0'  # SARIF non bloquant, fail séparé sur HIGH/CRITICAL
 
       - name: Upload Trivy image SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
         if: always()
         continue-on-error: true  # ship fast — SARIF upload non bloquant, dépend du runner self-hosted token scope
         with:
@@ -800,7 +800,7 @@ jobs:
           category: 'trivy-image'
 
       - name: Trivy fail on HIGH/CRITICAL + EOL
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: notifuse-a-scanner:${{ github.run_id }}
           severity: 'CRITICAL,HIGH'
@@ -810,7 +810,7 @@ jobs:
           TRIVY_EXIT_ON_EOL: '1'
 
       - name: Generate CycloneDX SBOM
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: notifuse-a-scanner:${{ github.run_id }}
           scan-type: 'image'
@@ -818,7 +818,7 @@ jobs:
           output: 'sbom-cyclonedx.json'
 
       - name: Upload SBOM artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: sbom-cyclonedx-${{ steps.meta.outputs.tag }}
@@ -880,7 +880,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -924,34 +924,36 @@ jobs:
     # JAMAIS etre relance par la CI (run 51326647664 : relance a 12:16Z, l'URL servait k3s, l'E2E attendait un SHA absent).
     permissions:
       contents: write
+    env:
+      # Identité git du commit de déploiement et du revert automatique (actions/checkout n'en configure aucune).
+      GIT_AUTHOR_NAME: notifuse-ci
+      GIT_AUTHOR_EMAIL: notifuse-ci@users.noreply.github.com
+      GIT_COMMITTER_NAME: notifuse-ci
+      GIT_COMMITTER_EMAIL: notifuse-ci@users.noreply.github.com
     environment:
       name: staging
       url: https://notifuse.staging.veridian.site
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: veridian
           fetch-depth: 0
 
-      # === GitOps k3s (23/12/2026), meme mecanique que deploy-prod : commit [skip ci] (aucune boucle), reessais en cas
-      # de course avec un autre push. Argo CD synchronise seul (automated, selfHeal).
-      - name: Deploy staging k3s (image.tag dans deploy/k8s/valeurs-staging.yaml)
-        env:
-          BUMP_TAG: ${{ needs.build.outputs.image_tag }}
-        run: |
-          set -euo pipefail
-          [ -n "$BUMP_TAG" ] || { echo "::error::image_tag vide"; exit 1; }
-          git config user.name "notifuse-ci"; git config user.email "notifuse-ci@users.noreply.github.com"
-          for i in 1 2 3 4 5; do
-            git fetch -q origin veridian && git reset -q --hard origin/veridian
-            sed -i -E "s|^  tag: \"[^\"]*\"(.*)$|  tag: \"$BUMP_TAG\"\1|" deploy/k8s/valeurs-staging.yaml
-            grep -q "^  tag: \"$BUMP_TAG\"" deploy/k8s/valeurs-staging.yaml || { echo "::error::tag non pose dans valeurs-staging.yaml"; exit 1; }
-            if git diff --quiet; then echo "✓ staging deja au tag $BUMP_TAG"; exit 0; fi
-            git commit -q -am "chore(k8s): [skip ci] staging sur $BUMP_TAG (${GITHUB_SHA::8})"
-            if git push -q origin HEAD:veridian; then echo "✓ staging : $BUMP_TAG"; exit 0; fi
-            sleep $((i * 5))
-          done
-          echo "::error::tag de staging non pousse apres 5 essais"; exit 1
+      # === GitOps k3s : l'action commune commite le tag [skip ci], pousse (reessais en cas de course), attend la version
+      # SERVIE (/api/version.tag) et revient en arriere sur ecart. Argo CD synchronise seul (automated, selfHeal).
+      - name: "Deploy staging k3s (action deployer : tag dans deploy/k8s/valeurs-staging.yaml)"
+        id: deployer
+        uses: Christ-Roy/fusion-dependabot/deployer@6a750f5551fd86073916b587c030adcedbeefdab
+        with:
+          tag: ${{ needs.build.outputs.image_tag }}
+          fichier: deploy/k8s/valeurs-staging.yaml
+          substitutions: |
+            ^(  tag: ")[^"]*(".*)$=>\g<1>{TAG}\g<2>
+          url_sante: https://notifuse.staging.veridian.site/api/version
+          cle_version: tag
+          delai_minutes: "15"
+          branche: veridian
+          retour_arriere: "true"
 
       - name: Wait for staging healthy
         run: |
@@ -1083,9 +1085,9 @@ jobs:
       # (Dokploy) mais `db-<alloc_id>` (Nomad). Résolu dynamiquement ci-dessous
       # (step "Resolve staging DB container") → injecté dans GITHUB_ENV.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # setup-node AVANT la garde (27/11) : son autotest lance un faux serveur Node ; sans node, il rendait « non abouti » à chaque run.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Wake staging and require the deployed API
@@ -1154,7 +1156,7 @@ jobs:
           # en CI) pour qu'on ait artefacts utiles meme sur succes (analyse perfs)
           # et un rapport HTML drill-down sur fail.
           npx playwright test --project=chromium
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: playwright-report
@@ -1188,7 +1190,7 @@ jobs:
       NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_SECRET }}
       E2E_SABOTER: ${{ github.event.inputs.saboter == 'true' && '1' || '0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Tests hors ligne de l'aide (faux Hub, faux Mail)
         env:
           E2E_SABOTER: '0'  # le mutant se voit dans l'étape réelle, pas ici
@@ -1290,7 +1292,7 @@ jobs:
     outputs:
       ok: ${{ steps.decision.outputs.ok }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: scripts/ci
       - name: Éprouver le décideur
@@ -1346,8 +1348,13 @@ jobs:
     # dans deploy/k8s/valeurs-prod.yaml ; le job Nomad `notifuse` est arrete et ne doit JAMAIS etre relance par la CI.
     permissions:
       contents: write
+    env:
+      GIT_AUTHOR_NAME: notifuse-ci
+      GIT_AUTHOR_EMAIL: notifuse-ci@users.noreply.github.com
+      GIT_COMMITTER_NAME: notifuse-ci
+      GIT_COMMITTER_EMAIL: notifuse-ci@users.noreply.github.com
     outputs:
-      promo_sha: ${{ steps.promo.outputs.sha }}
+      promo_sha: ${{ steps.deployer.outputs.commit }}
     steps:
       # === Gate §20 — durcir le filtre [risk:low] : doit être en 1ère ligne ===
       # Le `if:` du job ne fait qu'un pré-filtre grossier (marker n'importe où
@@ -1371,50 +1378,26 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: veridian
           fetch-depth: 0
 
-      # === GitOps k3s (23/12/2026) : le tag part dans deploy/k8s/valeurs-prod.yaml, Argo CD le deploie. Le commit porte
-      # [skip ci] (aucune boucle). Reessais en cas de course avec un autre push.
-      - name: Promotion prod k3s (image.tag dans deploy/k8s/valeurs-prod.yaml)
-        id: promo
-        env:
-          BUMP_TAG: ${{ needs.build.outputs.image_tag }}
-        run: |
-          set -euo pipefail
-          [ -n "$BUMP_TAG" ] || { echo "::error::image_tag vide"; exit 1; }
-          git config user.name "notifuse-ci"; git config user.email "notifuse-ci@users.noreply.github.com"
-          for i in 1 2 3 4 5; do
-            git fetch -q origin veridian && git reset -q --hard origin/veridian
-            sed -i -E "s|^  tag: \"[^\"]*\"(.*)$|  tag: \"$BUMP_TAG\"\1|" deploy/k8s/valeurs-prod.yaml
-            grep -q "^  tag: \"$BUMP_TAG\"" deploy/k8s/valeurs-prod.yaml || { echo "::error::tag non pose dans valeurs-prod.yaml"; exit 1; }
-            if git diff --quiet; then echo "✓ deja au tag $BUMP_TAG"; echo "sha=" >> "$GITHUB_OUTPUT"; exit 0; fi
-            git commit -q -am "chore(k8s): [skip ci] prod sur $BUMP_TAG (promotion de ${GITHUB_SHA::8})"
-            if git push -q origin HEAD:veridian; then echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; echo "✓ promu : $BUMP_TAG"; exit 0; fi
-            sleep $((i * 5))
-          done
-          echo "::error::promotion non poussee apres 5 essais"; exit 1
-
-      # === Smoke prod + anti-stale : /api/version doit renvoyer le tag déployé.
-      # Si mismatch (Nomad n'a pas swap, mauvais tag) → job fail → job `rollback`.
-      - name: Smoke prod (/api/version matches deployed tag)
-        env:
-          EXPECTED_TAG: ${{ needs.build.outputs.image_tag }}
-        run: |
-          set -euo pipefail
-          for i in $(seq 1 60); do
-            RESP=$(curl -sf https://notifuse.app.veridian.site/api/version 2>/dev/null || echo "")
-            GOT=$(echo "$RESP" | jq -r '.tag // empty' 2>/dev/null || echo "")
-            if [ "$GOT" = "$EXPECTED_TAG" ]; then
-              echo "✓ Prod sert $GOT (== attendu)"; exit 0
-            fi
-            echo "  [$i/60] /api/version → ${GOT:-<vide>} (attendu $EXPECTED_TAG)"
-            sleep 10
-          done
-          echo "::error::/api/version ≠ $EXPECTED_TAG après 10 min — rollback auto va se déclencher"
-          exit 1
+      # === GitOps k3s : action commune deployer. Commit [skip ci] du tag, attente de /api/version.tag = tag (10 min),
+      # retour arriere automatique sur ecart (le job echoue ; `rollback` ne sert qu'aux e2e-prod rouges).
+      - name: "Promotion prod k3s (action deployer : tag dans deploy/k8s/valeurs-prod.yaml, attente de la version servie)"
+        id: deployer
+        uses: Christ-Roy/fusion-dependabot/deployer@6a750f5551fd86073916b587c030adcedbeefdab
+        with:
+          tag: ${{ needs.build.outputs.image_tag }}
+          fichier: deploy/k8s/valeurs-prod.yaml
+          substitutions: |
+            ^(  tag: ")[^"]*(".*)$=>\g<1>{TAG}\g<2>
+          url_sante: https://notifuse.app.veridian.site/api/version
+          cle_version: tag
+          delai_minutes: "10"
+          branche: veridian
+          retour_arriere: "true"
 
       - name: Telegram notif deploy prod OK
         if: success()
@@ -1441,8 +1424,8 @@ jobs:
       NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_PROD_CLIENT_SECRET }}
       E2E_PROD_MODE: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - run: |
@@ -1452,7 +1435,7 @@ jobs:
           "$PLAYWRIGHT_CHROME_EXECUTABLE_PATH" --version
           # Pas de --reporter=line ici : on utilise la config (line + html + json).
           npx playwright test --project=chromium --grep "@prod-safe"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: playwright-report-prod
@@ -1474,7 +1457,7 @@ jobs:
     steps:
       # === Rollback k3s (23/12/2026) : annuler le commit de promotion ; Argo CD revient a l'image precedente.
       # Le job Nomad `notifuse` est arrete : la CI ne le relance jamais (un revert Nomad le redemarrerait).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: veridian
           fetch-depth: 0
