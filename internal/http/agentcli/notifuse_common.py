@@ -599,29 +599,38 @@ def hmac_headers(secret, raw_body, method="POST", route="/"):
 # staging répondait 401 muet). prod -> ~/credentials. staging -> variable Nomad
 # de l'environnement, lue à l'appel (token lecture, rien copié sur disque). Si le
 # secret demandé est introuvable : « non abouti » (code 2), JAMAIS de repli prod.
-STAGING_HUB_NOMAD_PATH = "nomad/jobs/notifuse-staging"
-STAGING_HUB_NOMAD_ITEM = "HUB_API_SECRET"
+# 25/12/2026 : Nomad est arrêté ; le secret HMAC du staging vit dans le Secret k8s `notifuse-staging-app` (scellé depuis le
+# coffre, veridian-cluster/secrets/notifuse-staging), clé HUB_API_SECRET, celle que lit le pod. Lu en mémoire, jamais affiché.
+STAGING_HUB_K8S_NAMESPACE = "notifuse-staging"
+STAGING_HUB_K8S_SECRET = "notifuse-staging-app"
+STAGING_HUB_K8S_KEY = "HUB_API_SECRET"
 
 
-def _staging_hub_secret_from_nomad():
+def _staging_hub_secret():
+    import base64
+    kubectl = os.environ.get("NOTIFUSE_KUBECTL") or os.path.expanduser("~/.local/opt/k8s/kubectl")
+    env = dict(os.environ)
+    env.setdefault("KUBECONFIG", os.path.expanduser("~/.kube/veridian.yaml"))
     try:
-        r = subprocess.run(["nomad-v", "raw", "var", "get", "-item", STAGING_HUB_NOMAD_ITEM,
-                            STAGING_HUB_NOMAD_PATH],
-                           capture_output=True, text=True, timeout=60)
+        r = subprocess.run([kubectl, "-n", STAGING_HUB_K8S_NAMESPACE, "get", "secret", STAGING_HUB_K8S_SECRET,
+                            "-o", "jsonpath={.data." + STAGING_HUB_K8S_KEY + "}"],
+                           capture_output=True, text=True, timeout=60, env=env)
     except (OSError, subprocess.SubprocessError) as e:
-        die(f"secret HMAC staging : lecture Nomad impossible ({type(e).__name__}). "
-            f"NON ABOUTI, pas de repli sur le secret prod.", code=2)
-    value = r.stdout.rstrip("\n")
-    if r.returncode != 0 or not value:
-        die(f"secret HMAC staging introuvable ({STAGING_HUB_NOMAD_PATH} / {STAGING_HUB_NOMAD_ITEM}). "
-            f"NON ABOUTI, pas de repli sur le secret prod.", code=2)
+        die(f"secret HMAC staging : lecture k8s impossible ({type(e).__name__}). NON ABOUTI, pas de repli sur le secret prod.", code=2)
+    try:
+        value = base64.b64decode(r.stdout.strip()).decode().rstrip("\n") if r.returncode == 0 and r.stdout.strip() else ""
+    except (ValueError, UnicodeDecodeError):
+        value = ""
+    if not value:
+        die(f"secret HMAC staging introuvable (Secret {STAGING_HUB_K8S_NAMESPACE}/{STAGING_HUB_K8S_SECRET}, clé "
+            f"{STAGING_HUB_K8S_KEY}). NON ABOUTI, pas de repli sur le secret prod.", code=2)
     return value
 
 
 def hub_secret_for_env(env):
     """Secret HMAC Hub de l'environnement demandé. Jamais le secret prod pour staging."""
     if env == "staging":
-        return _staging_hub_secret_from_nomad()
+        return _staging_hub_secret()
     return get_key(HMAC_SECRET_VAR)
 
 
