@@ -17,7 +17,7 @@
 
 Organisation as code : `notifuse-admin appliquer <fichier.yaml|json> [--a-blanc]` (fiche 111).
 
-Chiffres : 291 routes `/api/*`, 308 commandes (195 client, 113 admin), 11 exemptions motivées, 147 outils MCP.
+Chiffres : 294 routes `/api/*`, 311 commandes (198 client, 113 admin), 11 exemptions motivées, 150 outils MCP.
 
 ## Commandes `notifuse-admin` (admin seulement)
 
@@ -260,6 +260,9 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | `members:list` | humains membres (hub_user_id, adresse, rôle, espace) ; permissions : members:get-permissions | `/api/workspaces.members` |
 | `messages:broadcastStats` | stats d'envoi d'un broadcast précis | `/api/messages.broadcastStats` |
 | `messages:list` | historique des messages envoyés | `/api/messages.list` |
+| `mx:pause-delete` | lève la pause d'un hébergeur : les mails en attente repartent seuls | `/api/veridian/mxPause.delete` |
+| `mx:pause-list` | hébergeurs destinataires en pause dans ce workspace (suffixes de MX), avec la raison | `/api/veridian/mxPause.list` |
+| `mx:pause-set` | met en pause les envois commerciaux (séquences, campagnes) vers un hébergeur, par le suffixe de ses MX : les mails attendent, rien n'est supprimé | `/api/veridian/mxPause.set` |
 | `policy:priority` | priorité d'envoi d'une campagne ou automation (2 à 9, défaut 5, 1 réservé au transactionnel). Sans option : liste. --set N / --clear sur --broadcast ID ou --automation ID | `/api/veridian/policy.priority.clear`<br>`/api/veridian/policy.priority.list`<br>`/api/veridian/policy.priority.set` |
 | `policy:reset` | retire les surcharges d'une classe : elle retrouve les règles par défaut | `/api/veridian/policy.reset` |
 | `policy:set` | surcharge une règle d'une classe pour ce workspace (les règles par défaut restent pour les autres) | `/api/veridian/policy.set` |
@@ -569,6 +572,9 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 | GET POST | `/api/veridian/messages.replyStats` | `internal/http/veridian_reply_stats_handler.go` | `notifuse veridian:reply-stats` | `replies_stats` |
 | GET POST | `/api/veridian/messages.reputationStatus` | `internal/http/veridian_reputation_status_handler.go` | `notifuse veridian:reputation-status` | `reputation_status` |
 | GET | `/api/veridian/mode` | `internal/http/veridian_handler.go` | `notifuse-admin veridian:mode` | — |
+| POST | `/api/veridian/mxPause.delete` | `internal/veridian/mxpause/handler.go` | `notifuse mx:pause-delete` | `mx_pause_delete` |
+| GET POST | `/api/veridian/mxPause.list` | `internal/veridian/mxpause/handler.go` | `notifuse mx:pause-list` | `mx_pause_list` |
+| POST | `/api/veridian/mxPause.set` | `internal/veridian/mxpause/handler.go` | `notifuse mx:pause-set` | `mx_pause_set` |
 | GET | `/api/veridian/organisation` | `internal/veridian/organisation/capability.go` | `notifuse-admin organisation:get` | — |
 | * | `/api/veridian/policy.get` | `internal/veridian/policy/handler.go` | `notifuse policy:show` | `policy_get` |
 | * | `/api/veridian/policy.priority.clear` | `internal/veridian/policy/handler.go` | `notifuse policy:priority` | — |
@@ -636,7 +642,7 @@ plafonds, recouvrement de contenu, vivier. Sort en 2 si BLOQUANT. | — |
 
 ## Ce que `veridian notifuse` n'ouvre pas encore
 
-186 routes sont ouvertes au client par `notifuse` (clé API) ; 146 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
+189 routes sont ouvertes au client par `notifuse` (clé API) ; 149 le sont aussi par un outil MCP, donc par `veridian notifuse`. Restent sans outil (40, liste de référence `scripts/veridian/veridian-notifuse-restant.txt`, qui ne peut que rétrécir) :
 
 `/api/automations.enroll`, `/api/automations.resetContact`, `/api/broadcasts.resume`, `/api/broadcasts.schedule`, `/api/broadcasts.selectWinner`, `/api/broadcasts.sendToIndividual`, `/api/veridian/emailProfiles.create`, `/api/veridian/emailProfiles.pause`, `/api/veridian/emailProfiles.resume`, `/api/veridian/emailProfiles.setUsage`, `/api/veridian/emailProfiles.verify`, `/api/veridian/mail.drafts.settings.set`, `/api/veridian/mail.messages.attachment`, `/api/veridian/mail.messages.raw`, `/api/veridian/mail.messages.reply`, `/api/veridian/mail.messages.send`, `/api/veridian/policy.priority.clear`, `/api/veridian/policy.priority.list`, `/api/veridian/policy.priority.set`, `/api/veridian/policy.reset`, `/api/veridian/policy.set`, `/api/veridian/queue.cancel`, `/api/veridian/queue.recompute`, `/api/veridian/stock.config`, `/api/veridian/stock.config.set`, `/api/webhookSubscriptions.create`, `/api/webhookSubscriptions.delete`, `/api/webhookSubscriptions.deliveries`, `/api/webhookSubscriptions.eventTypes`, `/api/webhookSubscriptions.get`, `/api/webhookSubscriptions.list`, `/api/webhookSubscriptions.regenerateSecret`, `/api/webhookSubscriptions.test`, `/api/webhookSubscriptions.toggle`, `/api/webhookSubscriptions.update`, `/api/workspaces.createIntegration`, `/api/workspaces.get`, `/api/workspaces.listAPIKeys`, `/api/workspaces.members`, `/api/workspaces.updateIntegration`
 
@@ -743,6 +749,9 @@ Servis par `/api/mcp` derrière la porte du Hub, filtrés selon les droits de la
 | `mail_threads` | non | `GET /api/veridian/mail.threads.list` | Conversations d'un contact. |
 | `mailboxes_list` | non | `GET /api/veridian/mail.mailboxes.list` | Boites de l'espace : adresse, profil, recus, envoyes, a traiter, etat de la lecture. |
 | `messages_list` | non | `GET /api/messages.list` | Journal des messages envoyes (statut, ouverture, rebond). |
+| `mx_pause_delete` | oui | `POST /api/veridian/mxPause.delete` | Lève la pause d'un hébergeur : les mails en attente repartent seuls. |
+| `mx_pause_list` | non | `GET /api/veridian/mxPause.list` | Hébergeurs destinataires en pause dans ce workspace (suffixes de MX), avec la raison. |
+| `mx_pause_set` | oui | `POST /api/veridian/mxPause.set` | Met en pause les envois commerciaux (séquences, campagnes) vers un hébergeur, par le suffixe de ses MX : les mails attendent, rien n'est supprimé. |
 | `policy_get` | non | `GET /api/veridian/policy.get` | Règles d'envoi par classe de fournisseur destinataire : plafond, cadence, chauffe, seuil de ralentissement. |
 | `queue_entries` | non | `GET /api/veridian/queue.entries` | Mails en file, un par un : destinataire, etape, raison de l'attente. |
 | `reconcile_report` | non | `GET /api/veridian/reconcile.report` | Écarts ouverts du réconciliateur, sans rien exécuter. |

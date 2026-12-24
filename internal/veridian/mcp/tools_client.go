@@ -143,6 +143,12 @@ var clientTools = []tool{
 		Method: http.MethodGet, Path: "/api/veridian/emailProfiles.gmailAccounts", Props: map[string]any{}},
 	{Name: "email_profiles_disconnect_gmail", Description: "Révoque au Hub le jeton Google d'un profil Gmail (Hub), seule la personne qui l'a relié ; le profil se supprime ensuite.", Resource: domain.PermissionResourceWorkspace, Write: true, Destructive: true,
 		Method: http.MethodPost, Path: "/api/veridian/emailProfiles.disconnectGmail", Props: map[string]any{"integration_id": str("integration_id")}, Required: []string{"integration_id"}},
+	{Name: "mx_pause_list", Description: "Hébergeurs destinataires en pause dans ce workspace (suffixes de MX), avec la raison.", Resource: domain.PermissionResourceWorkspace,
+		Method: http.MethodGet, Path: "/api/veridian/mxPause.list", Props: map[string]any{}},
+	{Name: "mx_pause_set", Description: "Met en pause les envois commerciaux (séquences, campagnes) vers un hébergeur, par le suffixe de ses MX : les mails attendent, rien n'est supprimé.", Resource: domain.PermissionResourceWorkspace, Write: true,
+		Method: http.MethodPost, Path: "/api/veridian/mxPause.set", Props: map[string]any{"suffix": str("suffix"), "reason": str("reason")}},
+	{Name: "mx_pause_delete", Description: "Lève la pause d'un hébergeur : les mails en attente repartent seuls.", Resource: domain.PermissionResourceWorkspace, Write: true, Destructive: true,
+		Method: http.MethodPost, Path: "/api/veridian/mxPause.delete", Props: map[string]any{"suffix": str("suffix")}},
 }
 
 func init() { catalog = append(catalog, clientTools...) }

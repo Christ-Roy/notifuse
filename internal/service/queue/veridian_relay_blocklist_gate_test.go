@@ -176,3 +176,29 @@ func TestRelayGate_LogsUnverifiedAndPBL(t *testing.T) {
 	}
 	SetVeridianRelayChecker(nil, nil)
 }
+
+// Fiche 116 : la pause d'un hébergeur destinataire passe par la porte du relais, AVANT toute mesure Spamhaus et même
+// sans vérificateur de relais branché ; le transactionnel n'est jamais retenu.
+func TestRelayGate_MXPauseDefersCommercialOnly(t *testing.T) {
+	f := &fakeMXPause{suffix: "serviciodecorreo.es", mx: "mx.serviciodecorreo.es"}
+	SetVeridianMXPauseChecker(f)
+	t.Cleanup(func() { SetVeridianMXPauseChecker(nil) })
+	relay := &fakeRelayChecker{check: RelayCheck{State: RelayClean, IPs: []string{"57.129.37.209"}}}
+	w := &EmailQueueWorker{ctx: context.Background()}
+	ws := &domain.Workspace{ID: "ilumphotos"}
+
+	v := w.veridianRelayBlocklistVerdict(ws, relayCand(), relayEntry(domain.EmailQueueSourceAutomation))
+	if !v.Blocked() || v.Reason != domain.VeridianReasonMXPaused {
+		t.Fatalf("séquence vers un hébergeur en pause : report attendu, obtenu %+v", v)
+	}
+	SetVeridianRelayChecker(relay, nil)
+	t.Cleanup(func() { SetVeridianRelayChecker(nil, nil) })
+	v = w.veridianRelayBlocklistVerdict(ws, relayCand(), relayEntry(domain.EmailQueueSourceBroadcast))
+	if !v.Blocked() || v.Reason != domain.VeridianReasonMXPaused || relay.calls != 0 {
+		t.Fatalf("campagne : report, sans interroger Spamhaus (%d appels) : %+v", relay.calls, v)
+	}
+	v = w.veridianRelayBlocklistVerdict(ws, relayCand(), relayEntry(domain.EmailQueueSourceMail))
+	if v.Blocked() {
+		t.Fatalf("un mail hors séquence et campagne n'est jamais retenu : %+v", v)
+	}
+}

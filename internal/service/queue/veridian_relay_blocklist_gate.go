@@ -93,6 +93,11 @@ func veridianRelayIsCommercial(entry *domain.EmailQueueEntry) bool {
 
 // veridianRelayBlocklistVerdict : la porte pour un candidat.
 func (w *EmailQueueWorker) veridianRelayBlocklistVerdict(workspace *domain.Workspace, cand veridianFailoverCandidate, entry *domain.EmailQueueEntry) veridianGateVerdict {
+	if veridianRelayIsCommercial(entry) { // fiche 116 : hébergeur destinataire en pause, avant toute mesure du relais
+		if v, paused := w.veridianMXPauseVerdict(workspace, entry); paused {
+			return v
+		}
+	}
 	h := relayGuard.Load()
 	if h == nil || h.checker == nil {
 		return veridianSkippedVerdict(domain.VeridianGateRelay, "relay guard not wired")

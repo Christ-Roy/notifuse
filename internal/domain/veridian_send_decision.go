@@ -40,6 +40,8 @@ const (
 	// 27/11/2026 (Robert) : le profil a envoyé trop récemment ; ses envois commerciaux du jour sont étalés sur ce
 	// qui reste de sa fenêtre (minutes restantes / envois utiles restants). Cf. queue/veridian_pacing.go.
 	VeridianReasonPacing = "pacing"
+	// 24/12/2026 (fiche 116) : l'hébergeur du destinataire (suffixe de ses MX) est en pause dans l'espace.
+	VeridianReasonMXPaused = "mx_paused"
 )
 
 // Raisons de SORTIE d'une relance dont le premier mail (J0) n'a pas été livré
@@ -62,7 +64,7 @@ var VeridianQueueReasons = []string{
 	VeridianReasonAnchorWait, VeridianReasonQuotaDenied, VeridianReasonRenderFailed,
 	VeridianReasonGuardRetry, VeridianReasonAutomationPaused, VeridianReasonSendError,
 	VeridianReasonDeferredLegacy, VeridianReasonInFlight,
-	VeridianReasonRelayBlocklisted, VeridianReasonRelayUnverified, VeridianReasonPacing,
+	VeridianReasonRelayBlocklisted, VeridianReasonRelayUnverified, VeridianReasonPacing, VeridianReasonMXPaused,
 }
 
 // Issues d'une décision.

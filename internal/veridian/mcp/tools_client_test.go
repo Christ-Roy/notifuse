@@ -46,3 +46,18 @@ func TestClientTools_EnvoiAnnonce(t *testing.T) {
 		}
 	}
 }
+
+// Fiche 116 : la pause par MX est pilotable par le client ; lever ou poser une pause écrit, lever est destructif.
+func TestClientTools_MXPause(t *testing.T) {
+	byName := map[string]tool{}
+	for _, tl := range clientTools {
+		byName[tl.Name] = tl
+	}
+	require.Contains(t, byName, "mx_pause_list")
+	require.Contains(t, byName, "mx_pause_set")
+	require.Contains(t, byName, "mx_pause_delete")
+	require.False(t, byName["mx_pause_list"].Write)
+	require.True(t, byName["mx_pause_set"].Write)
+	require.True(t, byName["mx_pause_delete"].Write && byName["mx_pause_delete"].Destructive)
+	require.Equal(t, "/api/veridian/mxPause.set", byName["mx_pause_set"].Path)
+}

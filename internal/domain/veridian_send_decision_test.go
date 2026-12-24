@@ -86,11 +86,11 @@ func TestVeridianQueueReasons_UniqueAndComplete(t *testing.T) {
 		VeridianReasonProfilePaused, VeridianReasonNoProfile, VeridianReasonCircuitOpen,
 		VeridianReasonAnchorWait, VeridianReasonQuotaDenied, VeridianReasonRenderFailed,
 		VeridianReasonGuardRetry, VeridianReasonAutomationPaused, VeridianReasonSendError,
-		VeridianReasonDeferredLegacy, VeridianReasonInFlight, VeridianReasonPacing,
+		VeridianReasonDeferredLegacy, VeridianReasonInFlight, VeridianReasonPacing, VeridianReasonMXPaused,
 	} {
 		assert.True(t, seen[r], "manque %s", r)
 	}
-	assert.Len(t, VeridianQueueReasons, 20)
+	assert.Len(t, VeridianQueueReasons, 21)
 }
 
 func TestVeridianQueueGroupBy_Dimensions(t *testing.T) {

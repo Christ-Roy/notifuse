@@ -85,6 +85,7 @@ USAGE — survol (détail : notifuse <cmd> --help, ou SKILL.md)
   notifuse policy:show [ws] [--class C] [--explain] [--json]   règles d'envoi PAR DÉFAUT de chaque classe de fournisseur destinataire (plafond/jour, cadence, part de chauffe,
                                                               seuil de ralentissement, réponses observées) avec leur origine ; chaque règle expliquée en français
   notifuse policy:set <ws> --class C [--cap N] [--rate R] [--warmup-share S] [--threshold T] [--reason T]   surcharge pour ce workspace ; policy:reset <ws> --class C [--rule R]
+  notifuse mx:pause-set <ws> --suffix serviciodecorreo.es [--reason T]   reporte les envois commerciaux vers cet hébergeur (MX) ; mx:pause-list, mx:pause-delete --suffix S
   notifuse stock:overview [ws] [--days N] [--enrolled-list L] [--reserve-list L] [--json]   STOCK par classe : inscrits, réserve, plafond du jour, jours de couverture (le tableau de
                                                               stock-par-classe.py), jamais contactés, couverture à planifier, statut et contacts à aller chercher. stock:config [ws] [options] : définition du stock
   notifuse contacts:intake [ws] --file f.csv|f.json [--lists l] [--dedupe email,siren,domain] [--existing attach|update|skip] [--dry-run]   import en masse dédoublonné, sans désinscrits, rebonds ni plaintes (lots de 1000)
@@ -408,6 +409,7 @@ WORKSPACE_COMMANDS = frozenset({
     "profiles:gmail-accounts", "profiles:disconnect-gmail",
     # L3 (29/10/2026) : politique d'envoi par classe et priorité des campagnes (clé scopée, permissions vérifiées côté serveur).
     "policy:show", "policy:set", "policy:reset", "policy:priority",
+    "mx:pause-list", "mx:pause-set", "mx:pause-delete",
     "stock:overview", "stock:config",
     "policy:suggest-enrollment",
     # Fiche 85 (24/11/2026) : import en masse dédoublonné, réservoirs, activation par lots.
@@ -496,6 +498,7 @@ ROUTE_METHODS = {
     "/api/veridian/admin/gc-orphan-workspace-dbs": ("GET", "POST"),  # GET : état ; POST : ramasser
     "/api/veridian/contacts.providerBreakdown": _LECTURE_GET_POST,
     "/api/veridian/decisions.list": _LECTURE_GET_POST,
+    "/api/veridian/mxPause.list": _LECTURE_GET_POST,
     "/api/veridian/emailProfiles.overview": _LECTURE_GET_POST,
     "/api/veridian/emailProfiles.usage": _LECTURE_GET_POST,
     "/api/veridian/folders.list": _LECTURE_GET_POST,
@@ -3379,6 +3382,28 @@ def cmd_policy_reset(a):
     out(*call_jwt(a.env, "POST", "/api/veridian/policy.reset", jwt, body=body))
 
 
+# ---- Fiche 116 (24/12/2026) : pause d'un hébergeur destinataire par ses MX ---------------------
+# mx:pause-list   = GET  /api/veridian/mxPause.list    (workspace:read)
+# mx:pause-set    = POST /api/veridian/mxPause.set     (workspace:write)
+# mx:pause-delete = POST /api/veridian/mxPause.delete  (workspace:write)
+def cmd_mx_pause_list(a):
+    jwt = apikey_for(a.env, a.workspace)
+    out(*call_jwt(a.env, "GET", "/api/veridian/mxPause.list", jwt, params={"workspace_id": a.workspace}))
+
+
+def cmd_mx_pause_set(a):
+    body = {"workspace_id": a.workspace, "suffix": a.suffix}
+    if a.reason:
+        body["reason"] = a.reason
+    jwt = apikey_for(a.env, a.workspace)
+    out(*call_jwt(a.env, "POST", "/api/veridian/mxPause.set", jwt, body=body))
+
+
+def cmd_mx_pause_delete(a):
+    jwt = apikey_for(a.env, a.workspace)
+    out(*call_jwt(a.env, "POST", "/api/veridian/mxPause.delete", jwt, body={"workspace_id": a.workspace, "suffix": a.suffix}))
+
+
 def format_priorities(data):
     """Pure : liste des priorités d'envoi. * = posée par policy:priority (sinon le défaut)."""
     lines = ["%-10s %-38s %-10s %9s %8s  %s" % ("type", "identifiant", "statut", "priorité", "en file", "nom")]
@@ -6126,6 +6151,24 @@ def build_parser(extra=None):
     sp.add_argument("--class", dest="klass", required=True)
     sp.add_argument("--rule", action="append", help="une règle seulement (daily_cap, rate_per_min, warmup_share, slowdown_threshold) ; répétable. Sans : toutes")
     sp.set_defaults(func=cmd_policy_reset, _routes=["/api/veridian/policy.reset"])
+
+    sp = sub.add_parser("mx:pause-list",
+                        help="hébergeurs destinataires en pause dans ce workspace (suffixes de MX), avec la raison")
+    sp.add_argument("workspace", nargs="?", default=None)
+    sp.set_defaults(func=cmd_mx_pause_list, _routes=["/api/veridian/mxPause.list"])
+
+    sp = sub.add_parser("mx:pause-set",
+                        help="met en pause les envois commerciaux (séquences, campagnes) vers un hébergeur, par le suffixe de ses MX : les mails attendent, rien n'est supprimé")
+    sp.add_argument("workspace", nargs="?", default=None)
+    sp.add_argument("--suffix", required=True, help="suffixe des MX de l'hébergeur (ex. serviciodecorreo.es)")
+    sp.add_argument("--reason", help="pourquoi (300 caractères max)")
+    sp.set_defaults(func=cmd_mx_pause_set, _routes=["/api/veridian/mxPause.set"])
+
+    sp = sub.add_parser("mx:pause-delete",
+                        help="lève la pause d'un hébergeur : les mails en attente repartent seuls")
+    sp.add_argument("workspace", nargs="?", default=None)
+    sp.add_argument("--suffix", required=True)
+    sp.set_defaults(func=cmd_mx_pause_delete, _routes=["/api/veridian/mxPause.delete"])
 
     sp = sub.add_parser("policy:priority",
                         help="priorité d'envoi d'une campagne ou automation (2 à 9, défaut 5, 1 réservé au transactionnel). Sans option : liste. --set N / --clear sur --broadcast ID ou --automation ID")
