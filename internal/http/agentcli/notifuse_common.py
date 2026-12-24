@@ -939,6 +939,9 @@ def hub_app_jwt(env=None):
     # 13/12 : chaque process refaisait l'échange ; un lot de commandes enchaînées a pris 5 refus 429 (rate_limited) du Hub.
     # Le JWT d'app part sur disque (0600, clé = empreinte du jeton sujet : une autre personne ou un nouveau login en dérive
     # un autre), les process concurrents s'attendent sur un verrou et relisent le cache avant d'échanger.
+    # 25/12 : le Hub limite /api/oauth/token à 60 appels par minute et par IP, pour TOUT le bastion (sessions, autres CLI).
+    # Le jeton se renouvelle en avance (_HUB_JWT_RENEW_MARGIN_S avant sa fin) ; si le Hub répond 429 à ce moment, le jeton
+    # encore valide sert, sans attente. Une passe d'`acquisition status` n'échoue plus sur une rafale qui n'est pas la sienne.
     key = _hub_jwt_cache_key(subject, client_id, base)
     tok = _hub_jwt_disk_get(key)
     if tok:
@@ -948,13 +951,28 @@ def hub_app_jwt(env=None):
         tok = _hub_jwt_disk_get(key)
         if tok:
             return tok
-        tok, ttl = _hub_exchange(subject, client_id, base)
+        encore = _hub_jwt_disk_get(key, encore_valide=True)
+        try:
+            tok, ttl = _hub_exchange(subject, client_id, base, sans_attente=bool(encore))
+        except _HubLimite as e:
+            if encore:
+                _hub_jwt_disk_snooze(key, 60)  # les autres process ne réessaient pas pendant la fenêtre du Hub
+                return encore
+            _hub_exchange_refus(e.erreur)
         _HUB_APP_JWT[HUB_APP_AUDIENCE] = (tok, time.time() + ttl)
         _hub_jwt_disk_put(key, tok, ttl)
         return tok
     finally:
         if lock is not None:
             lock.close()
+
+
+class _HubLimite(Exception):
+    """Le Hub a répondu 429 à l'échange, essais épuisés (ou aucun essai : un jeton encore valide attend)."""
+
+    def __init__(self, erreur):
+        super().__init__("rate_limited")
+        self.erreur = erreur
 
 
 def _hub_jwt_cache_key(subject, client_id, base):
@@ -980,16 +998,19 @@ def _hub_jwt_lock(key):
         return None
 
 
-def _hub_jwt_disk_get(key):
+def _hub_jwt_disk_get(key, encore_valide=False):
+    """Jeton du cache disque. Par défaut seulement avant sa date de renouvellement ; encore_valide=True : jusqu'à sa fin
+    (repli quand le Hub limite l'échange)."""
     if os.environ.get("NOTIFUSE_NO_JWT_CACHE") == "1":
         return None
     try:
         with open(_hub_jwt_path(key)) as f:
             d = json.load(f)
         tok, valid_until = d.get("jwt"), float(d.get("valid_until", 0))
+        renew_after = float(d.get("renew_after") or valid_until - _HUB_JWT_RENEW_MARGIN_S)
     except Exception:
         return None
-    if not tok or time.time() >= valid_until:
+    if not tok or time.time() >= (valid_until if encore_valide else renew_after):
         return None
     _HUB_APP_JWT[HUB_APP_AUDIENCE] = (tok, valid_until + 60)
     _HUB_JWT_FROM_DISK[tok] = key
@@ -1009,9 +1030,26 @@ def _hub_jwt_disk_put(key, tok, ttl):
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
-            json.dump({"jwt": tok, "valid_until": valid_until}, f)
+            json.dump({"jwt": tok, "valid_until": valid_until,
+                       "renew_after": max(time.time(), valid_until - _HUB_JWT_RENEW_MARGIN_S)}, f)
         os.replace(tmp, path)
     except OSError:
+        pass
+
+
+def _hub_jwt_disk_snooze(key, secondes):
+    """Repousse le renouvellement (sans dépasser la fin du jeton) : le Hub vient de limiter l'échange."""
+    path = _hub_jwt_path(key)
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        d["renew_after"] = min(float(d.get("valid_until", 0)), time.time() + secondes)
+        tmp = path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(d, f)
+        os.replace(tmp, path)
+    except (OSError, ValueError):
         pass
 
 
@@ -1031,11 +1069,15 @@ def _hub_jwt_forget(tok):
 
 
 _HUB_JWT_FROM_DISK = {}  # jwt -> clé du cache : jetons d'app servis par le disque, à oublier sur 401
-_HUB_429_WAITS = (2, 5, 12)  # secondes d'attente entre deux essais quand le Hub répond 429
+# Secondes d'attente entre deux essais quand le Hub répond 429. Sa fenêtre est d'une minute (60 appels par IP) : les
+# essais la couvrent (25/12 ; 2, 5, 12 s ne la couvraient pas).
+_HUB_429_WAITS = (2, 5, 12, 20, 30)
+_HUB_JWT_RENEW_MARGIN_S = 300  # le jeton d'app (15 min) se renouvelle 5 min avant sa fin
 
 
-def _hub_exchange(subject, client_id, base):
-    """Échange RFC 8693 : (jwt, durée de vie en secondes). Un 429 du Hub est réessayé (Retry-After respecté, borné)."""
+def _hub_exchange(subject, client_id, base, sans_attente=False):
+    """Échange RFC 8693 : (jwt, durée de vie en secondes). Un 429 du Hub est réessayé (Retry-After respecté, borné) ;
+    sans_attente=True (un jeton encore valide existe) : aucun essai de plus, _HubLimite tout de suite."""
     form = urllib.parse.urlencode({
         "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
         "subject_token": subject,
@@ -1043,7 +1085,7 @@ def _hub_exchange(subject, client_id, base):
         "audience": HUB_APP_AUDIENCE,
         "client_id": client_id,
     }).encode()
-    attente = list(_HUB_429_WAITS)
+    attente = [] if sans_attente else list(_HUB_429_WAITS)
     while True:
         req = urllib.request.Request(base.rstrip("/") + "/api/oauth/token", data=form, method="POST",
                                      headers={"Content-Type": "application/x-www-form-urlencoded"})
@@ -1055,11 +1097,13 @@ def _hub_exchange(subject, client_id, base):
             if e.code == 429 and attente:
                 pause = attente.pop(0)
                 try:
-                    pause = min(max(float((e.headers or {}).get("Retry-After") or pause), 1), 30)
+                    pause = min(max(float((e.headers or {}).get("Retry-After") or pause), 1), 60)
                 except (TypeError, ValueError):
                     pass
                 time.sleep(pause)
                 continue
+            if e.code == 429:
+                raise _HubLimite(e)
             _hub_exchange_refus(e)
         except Exception as e:
             die(f"Hub injoignable pour l'échange de jeton : {e}", code=2)
