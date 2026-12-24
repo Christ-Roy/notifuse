@@ -24,6 +24,10 @@ composants:
       - to: [{ podSelector: {} }]
       - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]
         ports: [{ port: 443, protocol: TCP }, { port: 80, protocol: TCP }]
+      # 25/12 (fiche 117) : ClickHouse d'ODH, en réseau de l'hôte sur l'IP tailnet de rise. rise refuse tout conteneur vers l'hôte
+      # sauf trafic admis par une NetworkPolicy (nft, chaîne « conteneurs ») : sans cette ligne, « connection refused » depuis le pod.
+      - to: [{ ipBlock: { cidr: 100.96.29.49/32 } }]
+        ports: [{ port: 28123, protocol: TCP }]
     veille: { delai: 900, port: 8081 }   # KEDA http-add-on : zero exemplaire apres 15 min sans requete (Nomad : Sablier)
     sondes:
       pret: { http: /healthz, toutesLes: 5, delaiMax: 5, echecs: 2 }  # Nomad : check /healthz, 5 s

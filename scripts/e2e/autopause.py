@@ -33,6 +33,9 @@ def log(m):
     print(f"[ap] {m}", file=sys.stderr, flush=True)
 
 
+KEY = None  # api_key de l'espace jetable, rendue par le provisionnement (le staging refuse le jeton du Hub de prod)
+
+
 def cli(*args, check=True):
     p = subprocess.run(["notifuse-admin", "--env", "staging", *args], capture_output=True, text=True, timeout=180)
     if check and p.returncode != 0:
@@ -43,13 +46,32 @@ def cli(*args, check=True):
         return {"_texte": p.stdout + p.stderr, "_rc": p.returncode}
 
 
+BASE = "https://notifuse.staging.veridian.site"
+
+
 def api(method, res, body=None, **params):
-    args = ["api", method, res, "--workspace", WS]
-    if body is not None:
-        args += ["--data", json.dumps(body)]
-    for k, v in params.items():
-        args += ["--param", f"{k}={v}"]
-    return cli(*args)
+    """API du staging en direct, avec la clé de l'espace jetable (le CLI admin y présenterait le jeton du Hub de prod)."""
+    import urllib.error, urllib.parse, urllib.request
+    url = BASE + res + ("?" + urllib.parse.urlencode(params) if params else "")
+    data = json.dumps(body).encode() if body is not None else None
+    for essai in range(4):
+        req = urllib.request.Request(url, data=data, method=method,
+                                     headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                txt = r.read().decode() or "{}"
+                return json.loads(txt)
+        except urllib.error.HTTPError as e:
+            corps = e.read().decode(errors="replace")[:300]
+            if e.code in (502, 503, 504) and essai < 3:  # staging qui se réveille
+                time.sleep(8)
+                continue
+            raise NonAbouti(f"{method} {res} : HTTP {e.code} {corps}")
+        except urllib.error.URLError as e:
+            if essai < 3:
+                time.sleep(8)
+                continue
+            raise NonAbouti(f"{method} {res} : {e}")
 
 
 def sql(q):
@@ -92,7 +114,11 @@ def status(seq):
 
 def prepare():
     owner = f"ap-{STAMP}@e2e.veridian.site"
-    cli("provision", WS, "--email", owner, "--owner-hub-user-id", str(uuid.uuid5(uuid.NAMESPACE_URL, owner)))
+    global KEY
+    r = cli("provision", WS, "--email", owner, "--owner-hub-user-id", str(uuid.uuid5(uuid.NAMESPACE_URL, owner)))
+    KEY = r.get("api_key") or (r.get("data") or {}).get("api_key")
+    if not KEY:
+        raise NonAbouti(f"provision sans api_key : {sorted(r)}")
     integ = api("POST", "/api/workspaces.createIntegration", {"workspace_id": WS, "name": "puits", "type": "email", "provider": {
         "kind": "smtp", "smtp": {"host": "127.0.0.1", "port": 1025, "use_tls": False}, "rate_limit_per_minute": 600,
         "veridian_sending_window": {"start_hour": 0, "end_hour": 24, "timezone": "UTC"},
