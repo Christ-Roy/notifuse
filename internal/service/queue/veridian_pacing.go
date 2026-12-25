@@ -197,6 +197,7 @@ func (p *veridianPacer) verdict(workspace *domain.Workspace, provider *domain.Em
 		Value: now.Sub(slot.last).Round(time.Second).String(), Limit: limit,
 		Detail: veridianPacingDetail(remaining, minutes),
 		Delay:  wait, Reason: domain.VeridianReasonPacing,
+		Step: time.Duration(float64(iv) * slot.factor),
 	}
 }
 

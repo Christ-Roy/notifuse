@@ -615,3 +615,19 @@ func TestVeridianProviderClassGate_CadenceDeLaPolitiqueDuWorkspace(t *testing.T)
 	assert.True(t, throttled)
 	assert.Less(t, delay, 30*time.Second, "6 mails/min : bien plus vite que le preset (0,3/min = 200 s)")
 }
+
+// Échelle de réveils (25/12/2026) : une attente de débit porte son pas nominal, 60/débit, que la sélection range sur
+// l'échelle. 2/min : 30 s entre deux envois de la classe.
+func TestVeridianProviderClassGateVerdict_BlockCarriesTheNominalStep(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	ws := veridianTestWorkspace(map[string]float64{"google": 2}, 6000)
+	first := env.worker.veridianProviderClassGateVerdict(ws, nil, veridianTestEntry("e1", "a@gmail.com", domain.EmailQueuePayload{}), true)
+	require.False(t, first.Blocked(), "premier jeton")
+	v := env.worker.veridianProviderClassGateVerdict(ws, nil, veridianTestEntry("e2", "b@gmail.com", domain.EmailQueuePayload{}), true)
+	require.True(t, v.Blocked())
+	assert.Equal(t, 30*time.Second, v.Step)
+	key, step := veridianWaitKey("int-1", &v)
+	assert.Equal(t, "int-1|class_rate|class=google", key)
+	assert.Equal(t, 30*time.Second, step)
+	assert.Zero(t, first.Step, "un passage ne porte pas de pas")
+}

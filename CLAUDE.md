@@ -132,6 +132,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 
 **Base de données workspace**
 - `39`-`40` DROP DATABASE WITH (FORCE), wipe orphelin + GC, record-first
+- `119` **base partagée** (RLS, un schéma, deux placements) : conception validée, étapes, cinq risques
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel
@@ -151,19 +152,19 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `20` pré-filtrage des adresses · `14` batterie E2E anti-cramage · `24` hygiène et conformité cold
 
 **Console assumée, vérité d'un profil**
-- `53`-`56` console assumée : profils d'envoi (vérité, page, assistant), transactionnel / commercial (V61)
+- `53`-`56` profils d'envoi (vérité, page, assistant), transactionnel / commercial (V61)
 - `102` **modes d'un modèle** changeables : Texte, Visuel, Code MJML (import MJML, confirmations)
 - `57` tableau de bord de prospection (lot 5) : `prospection.stats`
 - `58` dépilage équitable de `email_queue` : relances avant J0, tourniquet
 - `59` automations observables (conception) · `60` capacité d'un profil
-- `62` « pourquoi ça n'envoie pas » (V62) : `queue.explain` · `116` **pause par MX** · `117` **premier contact vérifié** · `118` **arrêt auto à 5 %**
-- `100` **étalement** des envois sur la fenêtre (`pacing`, `VERIDIAN_PACING=off`)
-- `107` **rythme des passerelles** : jitter 0,60 par espace, alternance `notifuse logs:alternance`
+- `62` `queue.explain` · `116` pause par MX · `117` premier contact vérifié · `118` arrêt auto (117/118 éteintes, Robert)
+- `100` **étalement** sur la fenêtre (`VERIDIAN_PACING=off`)
+- `107` rythme des passerelles : jitter 0,60, `logs:alternance`
 - `69` plafonds et débits par défaut des 25 classes
 - `64` garde réseau partagée (`pkg/netguard`) · `115` **relais Google interdit**, TLS strict vers le public
 - `67` hôtes internes de confiance, invitations · `68` self-service du propriétaire
 - `65` relances dans le fil du J0 · `66` pas de relance si le J0 n'est pas livré
-- `70` politique d'envoi par classe en données (presets JSON), priorité, stock par classe (V66)
+- `70` politique par classe en données (presets JSON), priorité, stock (V66)
 
 **Cold outbound — UI console & self-service**
 - `06` réglages cold · `07` contacts par classe · `09` Gmail, mot de passe d'app · `112` **Connecter Gmail** par le Hub, réponses sur notre domaine · `12` config cold et IMAP

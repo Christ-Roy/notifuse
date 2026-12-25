@@ -169,13 +169,16 @@ func (p *veridianSendPipeline) Select(sc *SendContext) bool {
 		}).Debug("No pool member has room for this entry, rescheduling without attempt increment")
 		// Fiche 62 : le report porte desormais sa RAISON (la vraie : toutes les portes
 		// ont ete evaluees) et la decision est journalisee selon le niveau du workspace.
+		// 25/12/2026 : une attente de débit prend le créneau suivant de son échelle (veridian_wake_ladder.go), au lieu
+		// de se réveiller avec toutes les autres au prochain jeton.
+		delay := w.veridianWakeLadder().next(selection.WaitKey, time.Now(), selection.RetryDelay, selection.WaitStep)
 		w.veridianDeferEntry(workspace, entry, veridianDeferral{
 			Reason:  selection.Reason,
 			Detail:  selection.ReasonDetail,
 			Profile: selection.ReasonProfile,
-			Delay:   selection.RetryDelay,
+			Delay:   delay,
 		}, &selection, func() error {
-			return w.queueRepo.SetNextRetry(w.ctx, workspace.ID, entry.ID, time.Now().Add(selection.RetryDelay))
+			return w.queueRepo.SetNextRetry(w.ctx, workspace.ID, entry.ID, time.Now().Add(delay))
 		})
 		return false
 	}

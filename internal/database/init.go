@@ -523,28 +523,8 @@ func InitializeWorkspaceDatabase(db *sql.DB) error {
 			last_examined_at TIMESTAMPTZ,
 			decision_logged_at TIMESTAMPTZ
 		)`,
-		// Veridian fork (fiche 62, V62) : journal des decisions d'envoi (workspaces crees
-		// apres V62 ; les existants passent par migrations/v62.go).
-		`CREATE TABLE IF NOT EXISTS veridian_send_decisions (
-			id VARCHAR(36) PRIMARY KEY,
-			at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			entry_id VARCHAR(36),
-			message_id VARCHAR(100),
-			contact_email VARCHAR(255) NOT NULL,
-			automation_id VARCHAR(36),
-			node_id VARCHAR(36),
-			outcome VARCHAR(16) NOT NULL,
-			reason VARCHAR(32),
-			detail VARCHAR(200),
-			until TIMESTAMPTZ,
-			profile_id VARCHAR(36),
-			sampled BOOLEAN NOT NULL DEFAULT FALSE,
-			trace JSONB
-		)`,
-		`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_contact ON veridian_send_decisions(contact_email, at DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_node ON veridian_send_decisions(automation_id, node_id, at DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_entry ON veridian_send_decisions(entry_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_at ON veridian_send_decisions(at)`,
+		// Veridian fork : l'ancien journal veridian_send_decisions (V62) n'est plus créé depuis le 25/12/2026 (fiche 119) ;
+		// le journal partitionné vit dans internal/migrations/veridian (V99).
 		`CREATE INDEX IF NOT EXISTS idx_email_queue_pending ON email_queue(priority ASC, created_at ASC) WHERE status = 'pending'`,
 		`CREATE INDEX IF NOT EXISTS idx_email_queue_next_retry ON email_queue(next_retry_at) WHERE status = 'pending' AND next_retry_at IS NOT NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_email_queue_retry ON email_queue(next_retry_at) WHERE status = 'failed' AND attempts < max_attempts`,

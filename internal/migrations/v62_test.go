@@ -24,17 +24,15 @@ func TestV62Migration_UpdateSystem_NoOp(t *testing.T) {
 	assert.NoError(t, (&V62Migration{}).UpdateSystem(context.Background(), &config.Config{}, nil))
 }
 
-func TestV62Migration_UpdateWorkspace_AddsColumnsTableAndIndexes(t *testing.T) {
+// Depuis le 25/12/2026 (fiche 119), V62 n'ajoute plus que les colonnes : l'ancien journal n'est plus créé. sqlmock
+// refuse toute requête non attendue : un CREATE TABLE veridian_send_decisions ferait échouer l'essai.
+func TestV62Migration_UpdateWorkspace_AddsColumnsOnlyNeverTheOldJournal(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close()
 
 	mock.ExpectExec(`ALTER TABLE email_queue[\s\S]*defer_reason VARCHAR\(24\)[\s\S]*decision_logged_at TIMESTAMPTZ`).
 		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec(`CREATE TABLE IF NOT EXISTS veridian_send_decisions`).WillReturnResult(sqlmock.NewResult(0, 0))
-	for i := 0; i < 4; i++ {
-		mock.ExpectExec(`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_`).WillReturnResult(sqlmock.NewResult(0, 0))
-	}
 
 	require.NoError(t, (&V62Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws"}, db))
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -52,9 +50,8 @@ func TestV62Migration_UpdateWorkspace_IsExpandOnly(t *testing.T) {
 	})))
 	require.NoError(t, err)
 	defer db.Close()
-	for i := 0; i < 6; i++ {
-		mock.ExpectExec("ignored").WillReturnResult(sqlmock.NewResult(0, 0))
-	}
+	// Une seule requête depuis le 25/12/2026 (fiche 119) : les colonnes d'email_queue, plus l'ancien journal.
+	mock.ExpectExec("ignored").WillReturnResult(sqlmock.NewResult(0, 0))
 	require.NoError(t, (&V62Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws"}, db))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -94,15 +91,4 @@ func TestV62Migration_UpdateWorkspace_ErrorOnColumns(t *testing.T) {
 	err = (&V62Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws"}, db)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "deferral columns")
-}
-
-func TestV62Migration_UpdateWorkspace_ErrorOnTable(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close()
-	mock.ExpectExec(`ALTER TABLE email_queue`).WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec(`CREATE TABLE`).WillReturnError(errors.New("boom"))
-	err = (&V62Migration{}).UpdateWorkspace(context.Background(), &config.Config{}, &domain.Workspace{ID: "ws"}, db)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "veridian_send_decisions")
 }

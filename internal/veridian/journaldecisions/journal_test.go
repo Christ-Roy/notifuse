@@ -59,8 +59,8 @@ func TestV99_JournalWritesTodayAndFarAway(t *testing.T) {
 	assert.Equal(t, 1, count(t, db, `SELECT count(*) FROM `+Defaut+` WHERE id = 'loin'`))
 	assert.Equal(t, Ahead, count(t, db, `SELECT count(*) FROM pg_inherits WHERE inhparent = to_regclass($1)`, Table)-1,
 		"les semaines d'avance plus la partition de secours")
-	// L'ancienne table V62 reste intacte : le tag précédent y écrit encore.
-	assert.Equal(t, 1, count(t, db, `SELECT count(*) FROM pg_class WHERE relname = 'veridian_send_decisions'`))
+	// L'ancienne table V62 n'est plus créée pour une base neuve (25/12/2026, fiche 119).
+	assert.Equal(t, 0, count(t, db, `SELECT count(*) FROM pg_class WHERE relname = 'veridian_send_decisions'`))
 }
 
 // La conservation retire la semaine échue (et seulement elle), et vide la partition de secours du trop vieux.

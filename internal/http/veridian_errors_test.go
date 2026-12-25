@@ -263,7 +263,8 @@ func TestWriteJSONErrorCode_InvalidPlan_400(t *testing.T) {
 	assert.Equal(t, ErrCodeInvalidPlan, body.Code)
 	require.NotNil(t, body.Details)
 	assert.Equal(t, "freemium", body.Details["plan"])
-	assert.NotNil(t, body.Details["allowed_plans"])}
+	assert.NotNil(t, body.Details["allowed_plans"])
+}
 
 // WriteAuthAwareErrorCode est l'equivalent WriteJSONErrorCode de
 // WriteAuthAwareError : meme classification partagee (classifyAuthError),

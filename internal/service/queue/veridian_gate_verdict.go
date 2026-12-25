@@ -28,6 +28,9 @@ type veridianGateVerdict struct {
 	Delay   time.Duration // délai de re-planification demandé (blocage seulement)
 	Reason  string        // code de raison (blocage seulement)
 	Class   string        // porte d'exclusion : classe exclue
+	// Step : pas nominal entre deux envois de cette attente de débit (60/débit, intervalle d'étalement). Non nul
+	// seulement sur une attente de débit : il range les entrées sur l'échelle de réveils (veridian_wake_ladder.go).
+	Step time.Duration
 }
 
 // Blocked : la porte refuse l'envoi maintenant.

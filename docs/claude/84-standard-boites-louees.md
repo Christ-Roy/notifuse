@@ -198,3 +198,9 @@ groupé, segment, modèle avec désinscription, séquence, envoi RÉEL entre deu
 (Dovecot, 550 pour une adresse inconnue) au lieu du MX public, qui est Notifuse : un envoi par ce relais vers une adresse de ce domaine
 n'atteint jamais Notifuse. L'épreuve passe donc par le relais `agence-veridian.fr`. Chaque relais copie tout envoi à `archive@`, transvasé
 dans le libellé Gmail « Agences Veridian/Envoyé ».
+
+## Profils en pause et leur motif (25/12/2026)
+- `nord-propre-1` (robertbrunon, robert.brunon@messagerie-nord-776.fr) reste EN PAUSE. Robert, 25/12, mot pour mot :
+  « non n'ouvre rien elle est deja utilisé l'autre adresse pour d'autres clients ». Pause posée vers le 12/10 sans motif
+  enregistré ; un profil n'a pas de champ de motif (à ajouter si le cas revient). Réputation relevée le 25/12 :
+  51.210.7.44 absente de Barracuda, SpamCop et PSBL ; Spamhaus et URIBL non mesurés (résolveur refusé).

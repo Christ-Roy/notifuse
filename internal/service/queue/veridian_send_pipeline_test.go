@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
@@ -288,4 +289,32 @@ func TestVeridianSendPipeline_PreRunsAutoPauseGate(t *testing.T) {
 	assert.False(t, ok, "séquence coupée : l'entrée s'arrête à Pre")
 	require.Len(t, env.journal.rows, 1)
 	assert.Equal(t, domain.VeridianReasonAutomationPaused, env.journal.rows[0].Reason)
+}
+
+// Échelle de réveils (25/12/2026, guilhemjacquet : 3 322 entrées relues à chaque jeton) : trois entrées de la même
+// classe bloquées au même tour ne se réveillent plus ensemble. 1/min : la deuxième attend un pas (60 s) de plus que la
+// première, la troisième deux pas. Le premier réveil garde le délai d'avant (jeton suivant, dispersé).
+func TestProcessEntry_RateWaitHerdIsSpreadOnTheWakeLadder(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	workspace := veridianTestWorkspace(map[string]float64{"google": 1}, 6000)
+
+	env.mockQueueRepo.EXPECT().MarkAsProcessing(gomock.Any(), "ws-1", "e0").Return(nil)
+	env.mockEmailService.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
+	env.mockMessageHistoryRepo.EXPECT().Upsert(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Return(nil)
+	env.mockQueueRepo.EXPECT().MarkAsSent(gomock.Any(), "ws-1", "e0").Return(nil)
+	wakes := map[string]time.Duration{}
+	env.mockQueueRepo.EXPECT().SetNextRetry(gomock.Any(), "ws-1", gomock.Any(), gomock.Any()).Times(3).
+		DoAndReturn(func(_ context.Context, _ string, id string, at time.Time) error {
+			wakes[id] = time.Until(at)
+			return nil
+		})
+
+	env.worker.processEntry(workspace, veridianTestEntry("e0", "z@gmail.com", domain.EmailQueuePayload{}))
+	for _, id := range []string{"e1", "e2", "e3"} {
+		env.worker.processEntry(workspace, veridianTestEntry(id, id+"@gmail.com", domain.EmailQueuePayload{}))
+	}
+	require.Len(t, wakes, 3)
+	assert.InDelta(t, 60, (wakes["e2"] - wakes["e1"]).Seconds(), 2, "un pas entre deux réveils")
+	assert.InDelta(t, 60, (wakes["e3"] - wakes["e2"]).Seconds(), 2)
+	assert.Less(t, wakes["e1"], 80*time.Second, "le premier réveil reste au jeton suivant")
 }

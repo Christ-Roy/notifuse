@@ -378,8 +378,11 @@ type veridianSelectionResult struct {
 	ReasonDetail  string
 	ReasonProfile string
 	Evaluations   []veridianCandidateEvaluation
-	Anchor        veridianAnchorInfo
-	Class         string
+	// WaitKey, WaitStep : l'attente de débit qui retient l'entrée (échelle de réveils), vides sinon.
+	WaitKey  string
+	WaitStep time.Duration
+	Anchor   veridianAnchorInfo
+	Class    string
 
 	// pacingUndo rend le créneau d'étalement du candidat retenu si l'envoi n'a finalement pas lieu (veridian_pacing.go).
 	pacingUndo func()
@@ -612,6 +615,7 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 			result.ReasonDetail = best.Dominant.Detail
 		}
 		result.ReasonProfile = best.Candidate.IntegrationID
+		result.WaitKey, result.WaitStep = veridianWaitKey(best.Candidate.IntegrationID, best.Dominant)
 		// Une relance liée à son expéditeur d'origine attend CELUI-CI : si la seule
 		// porte qui la retient est un plafond ou un débit (pas la fenêtre, qui vaut
 		// pour tous), la vraie raison est « l'ancre n'a pas de place ».
@@ -629,6 +633,7 @@ func (w *EmailQueueWorker) veridianSelectSendableIntegration(
 	// Un circuit ouvert se referme tout seul après son cooldown : ne pas dormir plus
 	// longtemps que lui quand un candidat attend seulement ça.
 	if anyCircuitOpen {
+		result.WaitKey, result.WaitStep = "", 0 // un circuit qui se referme passe avant l'échelle
 		retry = veridianMinDuration(retry, w.circuitBreaker.GetConfig().CooldownPeriod)
 	}
 	if retry < time.Second {

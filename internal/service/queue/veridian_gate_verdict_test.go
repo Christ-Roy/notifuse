@@ -331,3 +331,15 @@ func TestVeridianCanonicalGateOrder_RelayAfterWindow(t *testing.T) {
 		t.Fatalf("ordre canonique : %v", veridianCanonicalGateOrder)
 	}
 }
+
+// Échelle de réveils (25/12/2026) : la porte dominante garde son pas ; un passage n'en a pas.
+func TestVeridianDominantBlock_KeepsTheStep(t *testing.T) {
+	pass := veridianPassVerdict(domain.VeridianGateClassRate, nil, nil, "", "")
+	assert.Zero(t, pass.Step)
+	rate := veridianGateVerdict{Gate: domain.VeridianGateClassRate, Verdict: domain.VeridianVerdictBlock, Delay: 40 * time.Second, Step: time.Minute, Detail: "class=ovh"}
+	cap := veridianGateVerdict{Gate: domain.VeridianGateDailyCap, Verdict: domain.VeridianVerdictBlock, Delay: 10 * time.Second}
+	d, longest := veridianDominantBlock([]veridianGateVerdict{pass, cap, rate})
+	require.NotNil(t, d)
+	assert.Equal(t, 40*time.Second, longest)
+	assert.Equal(t, time.Minute, d.Step)
+}

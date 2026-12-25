@@ -12,8 +12,7 @@ import (
 //   - email_queue gagne la RAISON du dernier report (defer_reason, defer_detail,
 //     defer_profile), son horodatage et son compteur, les horodatages d'examen, le
 //     noeud email (node_id) et decision_logged_at (rythme des battements du journal) ;
-//   - nouvelle table veridian_send_decisions : le journal des decisions d'envoi (une
-//     ligne par decision marquante : gates evalues avec valeur, limite et verdict).
+//   - (retiré le 25/12/2026) la table veridian_send_decisions, remplacée par le journal partitionné (V99, fiche 119).
 //
 // Safety (Expand & Contract, Constitution section 12) : ADD COLUMN IF NOT EXISTS
 // nullables, sans DEFAULT ni index (metadonnee seule, aucun rewrite, verrou tres court)
@@ -48,34 +47,9 @@ func (m *V62Migration) UpdateWorkspace(ctx context.Context, _ *config.Config, _ 
 			ADD COLUMN IF NOT EXISTS decision_logged_at TIMESTAMPTZ`); err != nil {
 		return fmt.Errorf("add email_queue deferral columns: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS veridian_send_decisions (
-			id VARCHAR(36) PRIMARY KEY,
-			at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			entry_id VARCHAR(36),
-			message_id VARCHAR(100),
-			contact_email VARCHAR(255) NOT NULL,
-			automation_id VARCHAR(36),
-			node_id VARCHAR(36),
-			outcome VARCHAR(16) NOT NULL,
-			reason VARCHAR(32),
-			detail VARCHAR(200),
-			until TIMESTAMPTZ,
-			profile_id VARCHAR(36),
-			sampled BOOLEAN NOT NULL DEFAULT FALSE,
-			trace JSONB
-		)`); err != nil {
-		return fmt.Errorf("create veridian_send_decisions: %w", err)
-	}
-	for _, stmt := range []string{
-		`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_contact ON veridian_send_decisions(contact_email, at DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_node ON veridian_send_decisions(automation_id, node_id, at DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_entry ON veridian_send_decisions(entry_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_veridian_send_decisions_at ON veridian_send_decisions(at)`,
-	} {
-		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("create veridian_send_decisions index: %w", err)
-		}
-	}
+	// 25/12/2026 (fiche 119, accord de Robert) : l'ancien journal veridian_send_decisions n'est plus créé. Il n'est
+	// plus écrit depuis ad1ffe2ba (journal partitionné, V99), copié sur le Drive, puis retiré par une seconde mise en
+	// ligne. Les bases qui l'ont encore le gardent jusqu'à ce retrait.
 	return nil
 }
 

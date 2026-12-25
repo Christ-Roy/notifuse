@@ -1,0 +1,66 @@
+# 119 · Base partagée : un seul schéma, deux placements (conception validée le 25/12/2026)
+
+## Pourquoi
+Robert, 25/12/2026 : « on pourrais faire du vrai multitenant sans créer de nouvelles connection ce serais plus propre et
+plus simple à scaler on va vraiment faire exploser le saas prochainement ». Aujourd'hui, une base PostgreSQL par espace
+(`notifuse_ws_<id>`) : une connexion gardée par espace et par copie bloque vers 45 espaces, et une base vide coûte
+environ 13 Mo et 0,39 cœur pour 500 bases (mesures de l'infra). Le Notifuse d'origine (version du 07/12/2026) garde ce
+modèle : rien à reprendre, sauf la création de groupe dédoublonnée (singleflight), le cache des identifiants inconnus
+et le verrou de migration entre copies (`d693563e2`).
+
+## Décision (infra, 25/12/2026) : A, tables partagées et sécurité par ligne
+- B (un schéma par client) est écarté : 5 000 clients × 52 tables ≈ 260 000 tables, un million de relations avec les index.
+- **Un seul schéma, deux placements** : la base partagée et une base dédiée ont les MÊMES tables, clés, politiques RLS et
+  le même code. Une ligne de réglage dit où vit un client (partagée par défaut ; dédiée pour un très gros client). Un
+  seul SQL à maintenir. La fin du chantier, c'est « plus aucune base à l'ancien schéma », pas « plus de base dédiée ».
+- **Un seul outil** déplace un client, l'exporte et le restaure (`COPY … WHERE workspace_id`), prouvé par comparaison par clé.
+
+## Relevé du code (25/12/2026, grep et script)
+- 238 appels qui obtiennent la base d'un espace, 56 fichiers (≈186 amont dans ≈30 fichiers, 52 Veridian). Ils reçoivent
+  un `*sql.DB` en autocommit : un enrobage doit poser `SET LOCAL app.workspace_id` dans une transaction.
+- 52 tables d'espace : 16 ont `workspace_id`, 36 non, et leurs clés n'ont pas de client (`contacts(email)`, `lists(id)`,
+  `message_history(id)`, `email_queue(id)`…). Parmi les 16, 9 ont une clé sans `workspace_id`.
+- 85 `ON CONFLICT` (plusieurs sur une clé sans client), 215 `JOIN`, 11 CTE, 13 déclencheurs et 14 fonctions plpgsql
+  (aucune `SECURITY DEFINER`), un déclencheur créé par automation (`automation_postgres.go:525-550`).
+- Verrous de session : leader (`pg_try_advisory_lock`), `workspace_lock.go`, `veridian_workspace_drop.go`. Le verrou du chef
+  garde une connexion dédiée ; les verrous par espace passent en `pg_advisory_xact_lock`.
+
+## Règles de la RLS
+- `workspace_id NOT NULL DEFAULT NULLIF(current_setting('app.workspace_id', true), '')` : la plupart des INSERT ne changent pas.
+- Politique : `workspace_id = NULLIF(current_setting('app.workspace_id', true), '')`. Après un `SET LOCAL`, une
+  connexion réutilisée rend une chaîne VIDE et non NULL : les deux cas sont refusés (piège a, testé).
+- `ENABLE` + `FORCE ROW LEVEL SECURITY` ; rôle applicatif ni propriétaire ni `BYPASSRLS`. Sans contexte, aucune ligne.
+- Les ouvriers multi-clients (file, planificateur, relève IMAP, ramasse-miettes) passent par un rôle dédié et audité,
+  jamais par le rôle applicatif.
+- Aucune transaction ouverte pendant un envoi SMTP ou un appel HTTP : `idle_in_transaction_session_timeout` court, et
+  un test (piège b).
+- Plans des dix requêtes les plus lourdes comparés avec et sans RLS (LIKE, JSON : piège c).
+- Clés globales : tout devient propre au client, sauf la pause MX, séparée en deux : ce que l'hébergeur dit de NOTRE
+  adresse d'envoi (commun) et ce que décide un client (à lui). Aucun frein nouveau sur les envois de Robert.
+
+## Les cinq risques
+1. **Contexte oublié** : fuite entre clients. Parade : FORCE RLS, fail-closed, et un test qui tente la fuite en lecture
+   et en écriture sur chacune des 52 tables, au pre-push et en CI.
+2. **Ouvriers multi-clients** : le chemin entre clients est un rôle dédié et audité.
+3. **Clés et ON CONFLICT** sur les grosses tables (`message_history`, `contact_timeline`, `email_queue`) : expand et
+   contract, remplissage par lots. Un ON CONFLICT oublié crée des doublons entre clients sans erreur.
+4. **Clés globales qui changent de sens** : `message_attachments(checksum)` (existence d'un fichier devinable),
+   `veridian_mx_pause(mx_suffix)`, `veridian_idempotency_keys`, `veridian_action_jti`.
+5. **Effacer et restaurer UN client** : `DROP DATABASE` disparaît. Effacement par lots sur 52 tables, export et
+   restauration par `COPY … WHERE workspace_id`, prouvés.
+
+## Étapes
+1. Ce qui sert dans les deux cas : les entrées réexaminées en boucle (échelle de réveils, `veridian_wake_ladder.go`),
+   puis l'échéancier et l'équité entre clients.
+2. L'enrobage de contexte sur les 238 sites, encore sur les bases séparées : aucun changement visible, prépare A.
+3. Le schéma partagé en expand : colonnes, clés composites, politiques créées, test de fuite.
+4. Les nouveaux inscrits naissent dans la base partagée.
+5. Les espaces existants migrent un par un, les plus petits d'abord, comparaison par clé avant et après, jamais
+   pendant une campagne en cours.
+6. Contract : plus aucune base à l'ancien schéma.
+Arrêté : le réglage fin des connexions par espace. À corriger en passant : `garde-pause-mx` et
+`notifuse-staging-notifuse` en `placement: { role: lot }`.
+
+## Avant l'ouverture de l'offre gratuite
+Test de fuite en CI, restauration d'un client prouvée, effacement par lots mesuré, fusibles de quota par client,
+budget de connexions réécrit et mesuré, migration de volume répétée sur une copie.

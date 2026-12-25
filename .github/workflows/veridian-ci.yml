@@ -1449,6 +1449,8 @@ jobs:
           for i in 1 2 3 4 5; do
             git fetch -q origin veridian && git reset -q --hard origin/veridian
             git revert --no-edit "$PROMO_SHA"
+            # Plancher de version (fiche 119) : un retour arrière ne remet jamais en service une image d'avant ad1ffe2ba.
+            python3 scripts/ci/check-plancher-version.py || { echo "::error::retour arrière sous le plancher de version : refusé"; exit 1; }
             git commit -q --amend -m "chore(k8s): [skip ci] rollback de la promotion ${PROMO_SHA::8} (e2e-prod rouge)"
             git push -q origin HEAD:veridian && break
             sleep $((i * 5))

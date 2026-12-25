@@ -200,3 +200,20 @@ func TestVeridianPacer_UndoGivesTheSlotBack(t *testing.T) {
 	first() // trop tard : un envoi suivant a pris le créneau depuis
 	assert.True(t, p.verdict(ws, prov, entry, "nord").Blocked(), "une annulation périmée ne libère rien")
 }
+
+// Échelle de réveils (25/12/2026) : l'attente d'étalement porte son pas, l'écart nominal entre deux envois du profil
+// (intervalle × facteur tiré). Le délai, lui, est ce qui reste de ce pas depuis le dernier envoi.
+func TestVeridianPacer_BlockCarriesItsStep(t *testing.T) {
+	planner := &fakePacingPlanner{plan: map[string]VeridianPaceInput{"nord": {Remaining: 10, Known: true, MinutesLeft: 110}}}
+	p, clock := pacingFixture(planner)
+	ws := &domain.Workspace{ID: "ws-1"}
+	prov := &domain.EmailProvider{VeridianSendingWindow: pacingWindowAllDay()}
+	entry := pacingCommercialEntry()
+	require.True(t, take(p, ws, prov, entry, "nord"))
+	*clock = clock.Add(30 * time.Second)
+	v := p.verdict(ws, prov, entry, "nord")
+	require.True(t, v.Blocked())
+	assert.InDelta(t, (v.Delay + 30*time.Second).Seconds(), v.Step.Seconds(), 1, "pas = délai restant + temps écoulé")
+	key, _ := veridianWaitKey("nord", &v)
+	assert.Equal(t, "nord|pacing|", key[:len("nord|pacing|")])
+}

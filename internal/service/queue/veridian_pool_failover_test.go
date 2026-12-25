@@ -1167,3 +1167,23 @@ func TestVeridianSelectSendable_CircuitOpenOnExcludingMember_StillPermanent(t *t
 	sel := env.worker.veridianSelectSendableIntegration(ws, entry, ws.GetIntegrationByID("nord"))
 	assert.True(t, sel.Permanent)
 }
+
+// Échelle de réveils (25/12/2026) : une sélection retenue par le débit de classe dit quelle attente la retient ; une
+// sélection retenue par autre chose (plafond du jour) n'en dit aucune.
+func TestVeridianSelectSendable_RateWaitNamesItsLadder(t *testing.T) {
+	env := newVeridianThrottleTestEnv(t)
+	ws := veridianTestWorkspace(map[string]float64{"google": 2}, 6000)
+	first := veridianTestEntry("e0", "z@gmail.com", domain.EmailQueuePayload{})
+	integ := ws.Integrations[0]
+	sel := env.worker.veridianSelectSendableIntegration(ws, first, &integ)
+	require.NotNil(t, sel.Candidate, "premier jeton")
+	if sel.pacingUndo != nil {
+		sel.pacingUndo()
+	}
+	env.worker.veridianProviderClassGateVerdict(ws, nil, first, true) // le jeton est pris
+	sel = env.worker.veridianSelectSendableIntegration(ws, veridianTestEntry("e1", "a@gmail.com", domain.EmailQueuePayload{}), &integ)
+	require.Nil(t, sel.Candidate)
+	assert.Equal(t, domain.VeridianReasonClassRate, sel.Reason)
+	assert.Equal(t, integ.ID+"|class_rate|class=google", sel.WaitKey)
+	assert.Equal(t, 30*time.Second, sel.WaitStep)
+}

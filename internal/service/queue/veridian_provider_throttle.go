@@ -148,6 +148,7 @@ func (w *EmailQueueWorker) veridianProviderClassGateVerdict(workspace *domain.Wo
 			Gate: domain.VeridianGateClassRate, Verdict: domain.VeridianVerdictBlock,
 			Value: "dispersion", Limit: fmt.Sprintf("%.3g/min", ratePerMinute),
 			Detail: "class=" + class + " (instant d'envoi dispersé)", Delay: left, Reason: domain.VeridianReasonClassRate,
+			Step: time.Duration(60.0 / ratePerMinute * float64(time.Second)),
 		}
 	}
 	var allowed bool
@@ -193,6 +194,7 @@ func (w *EmailQueueWorker) veridianProviderClassGateVerdict(workspace *domain.Wo
 		Gate: domain.VeridianGateClassRate, Verdict: domain.VeridianVerdictBlock,
 		Value: "0 jeton", Limit: fmt.Sprintf("%.3g/min", ratePerMinute),
 		Detail: "class=" + class, Delay: delay, Reason: domain.VeridianReasonClassRate,
+		Step: time.Duration(60.0 / ratePerMinute * float64(time.Second)),
 	}
 }
 
