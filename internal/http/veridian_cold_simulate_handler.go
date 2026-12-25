@@ -196,7 +196,12 @@ type veridianColdSimulateResponse struct {
 // code métier (pas de mock) ; aucun envoi de mail n'est jamais déclenché.
 func (h *VeridianHandler) handleColdSimulate(w http.ResponseWriter, r *http.Request) {
 	deps := h.coldSimulate
-	if deps == nil || deps.environment != veridianColdSimulateStagingEnv {
+	if deps != nil && deps.environment != veridianColdSimulateStagingEnv {
+		// Hors recette : refus volontaire, jamais d'exécution (403, pas une panne).
+		WriteJSONErrorCode(w, ErrCodeStagingOnly, "cold-simulate is a staging-only endpoint", http.StatusForbidden, nil)
+		return
+	}
+	if deps == nil {
 		WriteJSONErrorCode(w, ErrCodePaywallUnavailable,
 			"cold-simulate disabled (staging-only endpoint)",
 			http.StatusServiceUnavailable, nil)

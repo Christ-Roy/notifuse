@@ -24,7 +24,7 @@
 //   - mode daily_cap_decision  : renvoie le COUNT réel (CountSentSinceForContact) + la
 //     décision count>=cap, le prédicat EXACT du gate worker veridian_daily_cap.go.
 //
-// L'endpoint est STAGING-ONLY (503 en prod). Ces tests sont donc skip hors staging.
+// L'endpoint est STAGING-ONLY (403 staging_only en prod). Ces tests sont donc skip hors staging.
 //
 // Conventions héritées de cold-config.spec.ts : readBody (stream lisible 1×),
 // prefix tenant ≤20 chars varchar(20), afterAll wipe (describe.serial), loginAsOwner.
@@ -95,12 +95,12 @@ test.describe('@prod-safe Cold lifecycle — route montée + garde-fous', () => 
     });
     expect(r.status).not.toBe(404);
     expect(r.status).not.toBe(200); // pas de SPA servie par le catchall
-    expect([400, 401, 503]).toContain(r.status);
+    expect([400, 401, 403, 503]).toContain(r.status);
   });
 
-  test('@prod-safe cold-simulate : en PROD, gate staging → 503 (jamais d\'exécution)', async () => {
+  test('@prod-safe cold-simulate : en PROD, gate staging → 403 staging_only (jamais d\'exécution)', async () => {
     // L'endpoint est staging-only. En prod il doit refuser, même avec un HMAC
-    // valide. On signe correctement : si on est en prod, attendu 503
+    // valide. On signe correctement : si on est en prod, attendu 403
     // (cold-simulate disabled) ; en staging, la requête passe la garde et
     // échoue plus loin (workspace inconnu → 4xx/5xx) mais PAS sur le gate.
     const r = await hmacFetch('/api/veridian/admin/cold-simulate', 'POST', {
@@ -112,10 +112,10 @@ test.describe('@prod-safe Cold lifecycle — route montée + garde-fous', () => 
     const b = await readBody(r);
     expect(b.raw).not.toContain('<!doctype'); // pas de catchall SPA
     // On ne sait pas si on tourne en prod ou staging ici : on vérifie juste que
-    // si c'est un 503, c'est bien la garde staging (code paywall_unavailable),
+    // si c'est un 403, c'est bien la garde staging (code staging_only),
     // pas un crash silencieux.
-    if (r.status === 503) {
-      expect(b.json()?.code).toBe('paywall_unavailable');
+    if (r.status === 403) {
+      expect(b.json()?.code).toBe('staging_only');
     } else {
       // En staging : la garde est passée, l'échec vient d'ailleurs (workspace inconnu).
       expect([200, 400, 500]).toContain(r.status);

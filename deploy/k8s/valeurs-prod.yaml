@@ -80,17 +80,14 @@ composants:
       # Tailnet : bastion et app-01 autorisés pour les intégrations IMAP et SMTP seulement (fiche 67). À recaler.
       NOTIFUSE_TRUSTED_INTERNAL_HOSTS: 100.108.136.89,100.81.160.83
       VERIDIAN_OIDC_ISSUER: https://app.veridian.site/oidc
-      # Fiche 118, décision de l'infra du 25/12/2026 : arrêt automatique d'une séquence commerciale au-delà de 5 % de
-      # non-remises définitives après 25 envois, sur robertbrunon SEUL. Un espace de client ne s'y ajoute qu'avec Robert.
-      VERIDIAN_AUTOPAUSE: "on"
+      # Fiches 117 et 118 ÉTEINTES le 25/12/2026 vers 14 h 30, ordre de Robert relayé par Netlinking : « faut envoyer
+      # aux limites de mes débit de mail je veux qu'on envoie […] on envoie quoi qu'il en coute » et « j'ai jamais
+      # demandé cette regle ». Les réglages restent pour un rallumage (mettre "on").
+      VERIDIAN_AUTOPAUSE: "off"
       VERIDIAN_AUTOPAUSE_WORKSPACES: robertbrunon
       VERIDIAN_AUTOPAUSE_MIN_SENT: "25"
       VERIDIAN_AUTOPAUSE_MAX_RATE_PCT: "5"
-      # Fiche 117, ALLUMÉE sur robertbrunon seul (feu vert de l'infra, 25/12/2026, premiers verdicts dans la vue) :
-      # un premier contact commercial (séquence, campagne) ne part qu'avec un verdict « existe » de moins de 30 jours
-      # dans la vue d'envoi ODH, lue par adresses_ro. Les transactionnels ne passent jamais par cette porte. Sans
-      # espace, la porte reste éteinte.
-      VERIDIAN_VERIFICATION_GATE: "on"
+      VERIDIAN_VERIFICATION_GATE: "off"
       VERIDIAN_VERIFICATION_WORKSPACES: robertbrunon
       VERIDIAN_VERIFICATION_CH_URL: http://100.96.29.49:28123
       VERIDIAN_VERIFICATION_CH_USER: adresses_ro

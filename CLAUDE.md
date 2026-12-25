@@ -22,7 +22,7 @@ une brique neuve = une fiche + une ligne d'index.
    `scripts/veridian/frozen-files-check.sh`. → `docs/veridian/MODULARITE.md`**
    **Exception (07/10/2026) : la console React (`console/`) est la nôtre**, plus fusionnée
    depuis l'upstream (Go seulement). Nouvelles pages dans des `veridian_*.tsx`. → `53`
-3. **Zéro mail cold réel en test.** Preuves par `cold-simulate` (503 hors staging) ou le sink
+3. **Zéro mail cold réel en test.** Preuves par `cold-simulate` (403 `staging_only` hors staging) ou le sink
    `smtp-sink` ; un vrai envoi exige `--real-send` et le GO du lead. → `05`, `13`, `14`
 4. **La cascade de protection réputation est un empilement de gates dans le worker**
    (pause profil → circuit breaker → exclusion → throttle minute → daily cap → per-sender cap →

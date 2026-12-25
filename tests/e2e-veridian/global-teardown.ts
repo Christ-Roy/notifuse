@@ -12,7 +12,7 @@ import { prodResidueTeardown } from './prod-residue'
 // Ce teardown appelle le GC orphelines staging-only EN FIN DE RUN, quoi qu'il arrive,
 // pour garantir 0 résidu. Best-effort : un échec du GC ne fait PAS échouer le run
 // (le résultat des tests prime ; le GC est de l'hygiène). Staging-only par
-// construction (l'endpoint renvoie 503 hors staging → no-op silencieux en prod).
+// construction (l'endpoint renvoie 403 hors staging → no-op silencieux en prod).
 async function globalTeardown() {
   // Prod : aucun tenant ne doit rester du run (fiche 64). Ne casse jamais le run.
   await prodResidueTeardown().catch((e) => console.log(`[prod-residue] échec ignoré : ${(e as Error).message}`))
@@ -34,8 +34,8 @@ async function globalTeardown() {
       },
       body,
     })
-    if (r.status === 503) {
-      console.log('[global-teardown] GC = 503 (prod/staging-only) → skip, normal')
+    if (r.status === 403 || r.status === 503) {
+      console.log(`[global-teardown] GC = ${r.status} (route de recette seule) → skip, normal`)
       return
     }
     if (!r.ok) {

@@ -58,11 +58,12 @@ func TestHandleGC_503WhenNoDeps(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 
-func TestHandleGC_503WhenNotStaging(t *testing.T) {
+func TestHandleGC_403WhenNotStaging(t *testing.T) {
 	h := newOrphanGCHandler()
 	h.SetOrphanDBGC(&stubOrphanGCRunner{}, "production")
 	rec := postGC(t, h, nil)
-	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, "must be 503 outside staging")
+	assert.Equal(t, http.StatusForbidden, rec.Code, "hors recette : refus volontaire, pas une panne")
+	assert.Contains(t, rec.Body.String(), "staging_only")
 }
 
 func TestHandleGC_503WhenStagingButNilRunner(t *testing.T) {

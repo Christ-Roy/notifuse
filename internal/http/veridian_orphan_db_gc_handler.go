@@ -54,7 +54,12 @@ func (h *VeridianHandler) SetOrphanDBGC(runner VeridianOrphanDBGCRunner, environ
 // handleGCOrphanWorkspaceDBs déclenche un run de GC. Staging-only.
 func (h *VeridianHandler) handleGCOrphanWorkspaceDBs(w http.ResponseWriter, r *http.Request) {
 	deps := h.orphanDBGC
-	if deps == nil || deps.runner == nil || deps.environment != veridianOrphanDBGCStagingEnv {
+	if deps != nil && deps.environment != veridianOrphanDBGCStagingEnv {
+		// Hors recette : refus volontaire (403, pas une panne).
+		WriteJSONErrorCode(w, ErrCodeStagingOnly, "gc-orphan-workspace-dbs is a staging-only endpoint", http.StatusForbidden, nil)
+		return
+	}
+	if deps == nil || deps.runner == nil {
 		WriteJSONErrorCode(w, ErrCodePaywallUnavailable,
 			"gc-orphan-workspace-dbs disabled (staging-only endpoint)",
 			http.StatusServiceUnavailable, nil)

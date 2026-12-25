@@ -9,7 +9,7 @@ poller IMAP) ni le gate `veridianDailyCapGate` (worker, lit `message_history`
 peuplé QUE par un vrai envoi SMTP) ne sont atteignables par HTTP. Et CONTRAINTE
 Robert : zéro mail réel. Voie propre retenue (pas de mock mensonger, pas de
 contournement) : **endpoint de test staging-only** `POST /api/veridian/admin/cold-simulate`
-(HMAC Hub, 503 hors staging — même garde-fou que `test-tenants-stats`) qui frappe
+(HMAC Hub, 403 `staging_only` hors staging — même garde-fou que `test-tenants-stats`) qui frappe
 le VRAI code métier sans transport IMAP ni SMTP.
 
 - **Fichier veridian** : `internal/http/veridian_cold_simulate_handler.go` (+ test

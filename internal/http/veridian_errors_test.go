@@ -95,6 +95,19 @@ func TestWriteJSONErrorCode_FreezeCodesValues(t *testing.T) {
 		"CONTRAT-HUB §5.21 + §5.10 — 402 sur writes d'un user frozen via middleware paywall per-user")
 }
 
+// TestWriteJSONErrorCode_StagingOnly (25/12/2026) : une route de recette appelée hors recette rend 403 staging_only,
+// lu par la spec prod-safe cold-lifecycle et par la mesure de fiabilité (un 503 y comptait comme une panne).
+func TestWriteJSONErrorCode_StagingOnly(t *testing.T) {
+	assert.Equal(t, "staging_only", ErrCodeStagingOnly, "lu par tests/e2e-veridian/specs/cold-lifecycle.spec.ts")
+	assert.NotEqual(t, ErrCodePaywallUnavailable, ErrCodeStagingOnly, "refus volontaire distinct de l'indisponibilité")
+	rec := httptest.NewRecorder()
+	WriteJSONErrorCode(rec, ErrCodeStagingOnly, "staging-only endpoint", http.StatusForbidden, nil)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	var body map[string]interface{}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, "staging_only", body["code"])
+}
+
 func TestMissingFields(t *testing.T) {
 	t.Run("empty when no condition true", func(t *testing.T) {
 		got := missingFields(false, "a", false, "b")

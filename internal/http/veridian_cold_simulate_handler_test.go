@@ -69,12 +69,13 @@ func TestHandleColdSimulate_NotWired503(t *testing.T) {
 	assert.Equal(t, "paywall_unavailable", body["code"])
 }
 
-// 503 si environnement != staging (garde-fou prod : l'endpoint refuse même câblé).
-func TestHandleColdSimulate_NonStagingEnv503(t *testing.T) {
+// 403 si environnement != staging (garde-fou prod : l'endpoint refuse même câblé, refus volontaire et non panne).
+func TestHandleColdSimulate_NonStagingEnv403(t *testing.T) {
 	h := newColdSimulateHandler()
 	h.SetColdSimulate(&stubColdReplyProcessor{}, nil, nil, "production")
 	rec := postColdSimulate(t, h, veridianColdSimulateRequest{Mode: "seed_sent", WorkspaceID: "ws1"})
-	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "staging_only")
 }
 
 // 400 si JSON invalide.

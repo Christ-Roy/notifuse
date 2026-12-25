@@ -29,6 +29,9 @@ const (
 	ErrCodeIdempotencyKeyMismatch = "idempotency_key_mismatch"
 	ErrCodePurgeNotEligible       = "purge_not_eligible"
 	ErrCodePaywallUnavailable     = "paywall_unavailable"
+	// ErrCodeStagingOnly : route de recette appelée hors recette, refus volontaire (403, 25/12/2026). Un 503 laissait
+	// croire à une panne dans la mesure de fiabilité.
+	ErrCodeStagingOnly            = "staging_only"
 	ErrCodeInternalError          = "internal_error"
 	// === attach-member (2026-05-21) ===
 	ErrCodeTenantSuspended        = "tenant_suspended"

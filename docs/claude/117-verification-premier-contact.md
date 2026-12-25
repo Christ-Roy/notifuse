@@ -76,6 +76,18 @@ l'import. Le seul endroit par où tout passe est le worker.
   Avant d'allumer la prod, l'infra choisit : une règle de sortie pour Notifuse (le chart le permet, `sorties`, mais
   toute règle de sortie ferme le reste par défaut) ou une exception du pare-feu de rise pour ce port.
 
+## ÉTEINTE en production (25/12/2026, vers 14 h 30, ordre de Robert)
+
+- Ordre de Robert à Netlinking, vers 14 h 20, relayé mot pour mot :
+  « faut envoyer aux limites de mes débit de mail je veux qu'on envoie bordel de merde et qu'on creuse les offres deja la
+  j'en aia ssez de parler démerde toi on envoie quoi qu'il en coute » ; sur l'arrêt automatique : « putain mais j'ai jamais
+  demandé cette regle il l'as ajouté recemment notre amis agent notifuse ».
+- Les portes 117 et 118 sont éteintes sur robertbrunon (`VERIDIAN_VERIFICATION_GATE: "off"`, `VERIDIAN_AUTOPAUSE: "off"`,
+  `deploy/k8s/valeurs-prod.yaml`). Les réglages restent en place : rallumer, c'est remettre "on".
+- La règle venait de l'infra, pas de Robert (l'infra le confirme le 25/12). Les autres protections restent :
+  ralentissement par réputation, plafonds par fournisseur, désinscription, blocage des rebonds.
+- Porte de sortie : Robert la redemande, ou une coupure de domaine d'envoi le justifie, mesure à l'appui.
+
 ## En production (25/12/2026, feu vert de l'infra)
 
 - Allumée sur `robertbrunon` SEUL : `VERIDIAN_VERIFICATION_GATE=on`, `VERIDIAN_VERIFICATION_WORKSPACES=robertbrunon`
