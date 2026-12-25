@@ -64,3 +64,16 @@ Arrêté : le réglage fin des connexions par espace. À corriger en passant : `
 ## Avant l'ouverture de l'offre gratuite
 Test de fuite en CI, restauration d'un client prouvée, effacement par lots mesuré, fusibles de quota par client,
 budget de connexions réécrit et mesuré, migration de volume répétée sur une copie.
+
+## Étape 1 bis : dépilage borné (25/12/2026)
+- Avant : `fetchPendingFairQuery` classait TOUTES les entrées échues d'un espace, un EXISTS sur message_history par
+  ligne, à chaque tour. greenbeamcraft (15 364 entrées, 13 222 échues) : 121 tx/s, 48 000 lignes lues par seconde.
+- Après : un vivier par séquence (`source_id`), ses `veridianFetchPoolSize(limit)` (4 lots, 50 à 500) plus anciennes
+  échéances et autant de neuves, par les index V100 (`idx_email_queue_source_due`, `_new`). Le classement équitable
+  (fiche 58) ne porte que sur ce vivier.
+- Mesuré sur la base d'essai `notifuse-charge` (EXPLAIN ANALYZE, schéma de prod, données synthétiques) :
+  volume réel 205 ms / 31 630 blocs → 21 ms / 2 613 ; dix fois plus 2 390 ms / 448 115 blocs → 219 ms / 30 414.
+  Mêmes lignes rendues, 30 séquences servies sur 30. Un premier essai avec un vivier commun n'en servait que 3 : refusé.
+- Ouverture de fenêtre : chaque entrée garde un décalage stable de 0 à 20 min (`veridianWindowOpeningSpread`), au lieu
+  que 14 000 se réveillent à la même seconde.
+- Une part par espace existe déjà : une base et un lot par espace, en parallèle sous `WorkerCount` (worker.go).

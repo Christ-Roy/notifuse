@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,7 +193,7 @@ var fetchPendingCols = []string{
 
 func TestEmailQueueRepository_FetchPending(t *testing.T) {
 	ctx := context.Background()
-	const fairQuery = `WITH due AS .+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+WHERE r.rn <= \$1.+FOR UPDATE OF e SKIP LOCKED`
+	const fairQuery = `WITH sources AS .+CROSS JOIN LATERAL .+q.source_id = s.source_id.+LIMIT \$2.+due AS .+JOIN pool p ON p.id = q.id.+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+WHERE r.rn <= \$1.+FOR UPDATE OF e SKIP LOCKED`
 
 	t.Run("returns pending entries ordered by priority", func(t *testing.T) {
 		db, mock, cleanup := testutil.SetupMockDB(t)
@@ -215,7 +216,7 @@ func TestEmailQueueRepository_FetchPending(t *testing.T) {
 		)
 
 		mock.ExpectQuery(fairQuery).
-			WithArgs(10).
+			WithArgs(10, 50).
 			WillReturnRows(rows)
 
 		entries, err := repo.FetchPending(ctx, "workspace-123", 10)
@@ -250,7 +251,7 @@ func TestEmailQueueRepository_FetchPending(t *testing.T) {
 		add("sca-1", "scale", 2*time.Hour, false)
 		add("rel-1", "devenir", 3*time.Hour, true)
 
-		mock.ExpectQuery(fairQuery).WithArgs(4).WillReturnRows(rows)
+		mock.ExpectQuery(fairQuery).WithArgs(4, 50).WillReturnRows(rows)
 
 		entries, err := repo.FetchPending(ctx, "workspace-123", 4)
 		require.NoError(t, err)
@@ -271,7 +272,7 @@ func TestEmailQueueRepository_FetchPending(t *testing.T) {
 		repo := NewEmailQueueRepositoryWithDB(db)
 
 		mock.ExpectQuery(fairQuery).
-			WithArgs(10).
+			WithArgs(10, 50).
 			WillReturnRows(sqlmock.NewRows(fetchPendingCols))
 
 		entries, err := repo.FetchPending(ctx, "workspace-123", 10)
@@ -286,7 +287,7 @@ func TestEmailQueueRepository_FetchPending(t *testing.T) {
 		repo := NewEmailQueueRepositoryWithDB(db)
 
 		mock.ExpectQuery(fairQuery).
-			WithArgs(10).
+			WithArgs(10, 50).
 			WillReturnError(errors.New("database error"))
 
 		entries, err := repo.FetchPending(ctx, "workspace-123", 10)
@@ -762,8 +763,8 @@ func TestEmailQueueRepository_FetchPending_StuckProcessing(t *testing.T) {
 		)
 
 		// The query should include the stuck processing condition
-		mock.ExpectQuery(`FROM email_queue q WHERE .+ OR \(q.status = 'processing' AND q.updated_at < NOW\(\) - INTERVAL '2 minutes'\)`).
-			WithArgs(10).
+		mock.ExpectQuery(`q.status = 'processing' AND q.updated_at < NOW\(\) - INTERVAL '2 minutes'\s+LIMIT \$2.+FROM email_queue q\s+JOIN pool p ON p.id = q.id\s+WHERE .+ OR \(q.status = 'processing' AND q.updated_at < NOW\(\) - INTERVAL '2 minutes'\)`).
+			WithArgs(10, 50).
 			WillReturnRows(rows)
 
 		entries, err := repo.FetchPending(ctx, "workspace-123", 10)
@@ -1072,7 +1073,7 @@ func TestEmailQueueRepository_SetDeferral(t *testing.T) {
 // Le palier de relance lu par la requête équitable est porté par l'entrée rendue (tourniquet de classe, 02/12).
 func TestEmailQueueRepository_FetchPending_CarriesFollowupTier(t *testing.T) {
 	ctx := context.Background()
-	const fairQuery = `WITH due AS .+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+WHERE r.rn <= \$1.+FOR UPDATE OF e SKIP LOCKED`
+	const fairQuery = `WITH sources AS .+CROSS JOIN LATERAL .+q.source_id = s.source_id.+LIMIT \$2.+due AS .+JOIN pool p ON p.id = q.id.+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+WHERE r.rn <= \$1.+FOR UPDATE OF e SKIP LOCKED`
 	db, mock, cleanup := testutil.SetupMockDB(t)
 	defer cleanup()
 	repo := NewEmailQueueRepositoryWithDB(db)
@@ -1088,7 +1089,7 @@ func TestEmailQueueRepository_FetchPending_CarriesFollowupTier(t *testing.T) {
 		"j0@example.com", "msg-j0", "tpl", payloadJSON, 0, 3,
 		nil, nil, now, now, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, false,
 	)
-	mock.ExpectQuery(fairQuery).WithArgs(10).WillReturnRows(rows)
+	mock.ExpectQuery(fairQuery).WithArgs(10, 50).WillReturnRows(rows)
 
 	entries, err := repo.FetchPending(ctx, "workspace-123", 10)
 	require.NoError(t, err)
@@ -1100,4 +1101,21 @@ func TestEmailQueueRepository_FetchPending_CarriesFollowupTier(t *testing.T) {
 	assert.True(t, byID["fu-1"].VeridianFollowup, "la relance porte son palier")
 	assert.False(t, byID["j0-1"].VeridianFollowup, "le premier contact ne l'est pas")
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Fiche 119 (25/12/2026) : la part du vivier par séquence est bornée, quel que soit le nombre d'entrées échues.
+// Quatre lots, entre 50 et 500 lignes par chemin.
+func TestVeridianFetchPoolSize(t *testing.T) {
+	assert.Equal(t, 50, veridianFetchPoolSize(1))
+	assert.Equal(t, 50, veridianFetchPoolSize(10))
+	assert.Equal(t, 148, veridianFetchPoolSize(37))
+	assert.Equal(t, 500, veridianFetchPoolSize(500))
+}
+
+// Le classement ne porte jamais sur la table entière : chaque chemin du vivier passe par un LIMIT, et la table n'est
+// jointe qu'au vivier. Sans ces bornes, l'essai tombe.
+func TestFetchPendingFairQuery_IsBoundedByThePool(t *testing.T) {
+	assert.Equal(t, 4, strings.Count(fetchPendingFairQuery, "LIMIT $2"), "les quatre chemins du vivier sont bornés")
+	assert.Contains(t, fetchPendingFairQuery, "JOIN pool p ON p.id = q.id")
+	assert.Contains(t, fetchPendingFairQuery, "WHERE q.source_id = s.source_id AND q.status = 'pending'", "une part par séquence")
 }

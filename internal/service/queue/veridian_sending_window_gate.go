@@ -2,6 +2,7 @@ package queue
 
 import (
 	"fmt"
+	"hash/fnv"
 	"strings"
 	"time"
 
@@ -118,6 +119,11 @@ func (w *EmailQueueWorker) veridianSendingWindowVerdict(workspace *domain.Worksp
 	}
 	if delay > veridianSendingWindowMaxRetryDelay {
 		delay = veridianSendingWindowMaxRetryDelay
+	} else {
+		// 25/12/2026 (fiche 119) : les entrées d'une fenêtre fermée ne se réveillent plus toutes à la même seconde de
+		// l'ouverture (14 000 échues d'un coup à 07:00 chez greenbeamcraft) : chacune garde un décalage stable, tiré de
+		// son identifiant, dans les premières minutes de la fenêtre.
+		delay += veridianWindowOpeningSpread(entry.ID)
 	}
 	if delay < time.Second {
 		delay = time.Second
@@ -135,4 +141,17 @@ func (w *EmailQueueWorker) veridianSendingWindowVerdict(workspace *domain.Worksp
 		Value: localNow, Limit: limit, Delay: delay, Reason: domain.VeridianReasonWindowClosed,
 		Detail: "reopens=" + opening.UTC().Format(time.RFC3339),
 	}
+}
+
+// veridianWindowOpeningSpreadMax : la plage d'étalement des réveils à l'ouverture d'une fenêtre.
+const veridianWindowOpeningSpreadMax = 20 * time.Minute
+
+// veridianWindowOpeningSpread : un décalage stable (le même à chaque examen de l'entrée) dans [0, 20 min).
+func veridianWindowOpeningSpread(entryID string) time.Duration {
+	if entryID == "" {
+		return 0
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(entryID))
+	return time.Duration(h.Sum32()%uint32(veridianWindowOpeningSpreadMax/time.Second)) * time.Second
 }

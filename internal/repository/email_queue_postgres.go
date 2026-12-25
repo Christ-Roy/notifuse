@@ -223,8 +223,37 @@ func (r *EmailQueueRepository) WithIntegrationQueueIdle(ctx context.Context, wor
 // is_followup: the contact already received a mail of the SAME automation.
 // The entry's own message id is excluded (a failed first attempt is not a
 // previous mail), and only delivered rows (sent_at set, not failed) count.
+//
+// Veridian fork (25/12/2026, fiche 119, étape 1) : la requête classait TOUTES les entrées échues de l'espace, avec un
+// EXISTS sur message_history pour chacune, à chaque tour et chaque seconde. Mesuré en prod : 13 190 entrées échues
+// chez greenbeamcraft, 48 000 lignes lues par seconde pour en envoyer quelques-unes. Le classement ne porte plus que sur
+// un VIVIER borné, pris par les index : pour CHAQUE séquence (source_id), ses $2 plus anciennes échéances et ses $2
+// neuves (index V100 idx_email_queue_source_due / _new), pour qu'une grosse séquence n'affame pas les jeunes (fiche 58) ;
+// puis les échecs à retenter et les « processing » bloqués, $2 chacun. Le
+// prédicat d'échéance et le classement équitable sont inchangés ; seule la taille de l'ensemble classé est bornée.
 const fetchPendingFairQuery = `
-	WITH due AS (
+	WITH sources AS (
+		SELECT DISTINCT q.source_id FROM email_queue q WHERE q.status = 'pending'
+	), pool AS (
+		SELECT x.id FROM sources s CROSS JOIN LATERAL (
+			(SELECT q.id FROM email_queue q
+			  WHERE q.source_id = s.source_id AND q.status = 'pending'
+			    AND q.next_retry_at IS NOT NULL AND q.next_retry_at <= NOW()
+			  ORDER BY q.next_retry_at LIMIT $2)
+			UNION ALL
+			(SELECT q.id FROM email_queue q
+			  WHERE q.source_id = s.source_id AND q.status = 'pending' AND q.next_retry_at IS NULL
+			  ORDER BY q.priority, q.created_at LIMIT $2)
+		) x
+		UNION
+		(SELECT q.id FROM email_queue q
+		  WHERE q.status = 'failed' AND q.attempts < q.max_attempts AND q.next_retry_at <= NOW()
+		  ORDER BY q.next_retry_at LIMIT $2)
+		UNION
+		(SELECT q.id FROM email_queue q
+		  WHERE q.status = 'processing' AND q.updated_at < NOW() - INTERVAL '2 minutes'
+		  LIMIT $2)
+	), due AS (
 		SELECT q.id, q.priority, q.source_id, q.created_at,
 		       COALESCE(q.next_retry_at, q.created_at) AS examined_at,
 		       EXISTS (
@@ -236,6 +265,7 @@ const fetchPendingFairQuery = `
 		             AND mh.failed_at IS NULL
 		       ) AS is_followup
 		FROM email_queue q
+		JOIN pool p ON p.id = q.id
 		WHERE (q.status = 'pending' AND (q.next_retry_at IS NULL OR q.next_retry_at <= NOW()))
 		   OR (q.status = 'failed' AND q.attempts < q.max_attempts AND q.next_retry_at <= NOW())
 		   OR (q.status = 'processing' AND q.updated_at < NOW() - INTERVAL '2 minutes')
@@ -259,6 +289,20 @@ const fetchPendingFairQuery = `
 	FOR UPDATE OF e SKIP LOCKED
 `
 
+// veridianFetchPoolSize : la part du vivier par séquence et par chemin (fiche 119). Quatre lots : l'équité entre
+// relances et premiers contacts d'une séquence a de quoi choisir, et une séquence de 14 000 entrées échues coûte comme
+// une petite.
+func veridianFetchPoolSize(limit int) int {
+	n := limit * 4
+	if n < 50 {
+		n = 50
+	}
+	if n > 500 {
+		n = 500
+	}
+	return n
+}
+
 // FetchPending retrieves pending emails for processing, fairly: explicit
 // priority first, then follow-ups before first contacts, then a round robin
 // between sources (automations / broadcasts), least recently examined first.
@@ -271,7 +315,7 @@ func (r *EmailQueueRepository) FetchPending(ctx context.Context, workspaceID str
 		return nil, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	rows, err := db.QueryContext(ctx, fetchPendingFairQuery, limit)
+	rows, err := db.QueryContext(ctx, fetchPendingFairQuery, limit, veridianFetchPoolSize(limit))
 	if err != nil {
 		return nil, fmt.Errorf("failed to query pending emails: %w", err)
 	}

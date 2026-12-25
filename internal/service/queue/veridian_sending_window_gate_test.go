@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -283,4 +284,32 @@ func TestVeridianSendingWindowGate_WrapperMatchesVerdict(t *testing.T) {
 	assert.True(t, closed)
 	assert.Equal(t, v.Blocked(), closed)
 	assert.InDelta(t, v.Delay.Seconds(), delay.Seconds(), 2)
+}
+
+// Fiche 119 (25/12/2026) : à l'ouverture d'une fenêtre, les réveils sont étalés sur 20 min, stables par entrée.
+func TestVeridianWindowOpeningSpread_StableAndBounded(t *testing.T) {
+	seen := map[time.Duration]bool{}
+	for i := 0; i < 500; i++ {
+		id := fmt.Sprintf("entry-%d", i)
+		d := veridianWindowOpeningSpread(id)
+		assert.GreaterOrEqual(t, d, time.Duration(0))
+		assert.Less(t, d, veridianWindowOpeningSpreadMax)
+		assert.Equal(t, d, veridianWindowOpeningSpread(id), "le même décalage à chaque examen")
+		seen[d] = true
+	}
+	assert.Greater(t, len(seen), 300, "500 entrées se réveillent à plus de 300 instants différents")
+	assert.Zero(t, veridianWindowOpeningSpread(""))
+}
+
+// Deux entrées bloquées par la même fenêtre fermée ne reçoivent pas le même délai.
+func TestVeridianSendingWindowGate_OpeningIsSpread(t *testing.T) {
+	skipNearMidnight(t)
+	env := newVeridianThrottleTestEnv(t)
+	workspace := veridianTestWorkspace(nil, 6000)
+	workspace.Settings.VeridianSendingWindow = windowAround(2*time.Hour, 3*time.Hour)
+	d1, closed := env.worker.veridianSendingWindowGate(workspace, nil, veridianTestEntry("e1", "a@gmail.com", domain.EmailQueuePayload{}))
+	require.True(t, closed)
+	d2, _ := env.worker.veridianSendingWindowGate(workspace, nil, veridianTestEntry("e2", "b@gmail.com", domain.EmailQueuePayload{}))
+	assert.NotEqual(t, d1.Round(time.Second), d2.Round(time.Second))
+	assert.InDelta(t, d1.Seconds(), d2.Seconds(), veridianWindowOpeningSpreadMax.Seconds()+2)
 }
