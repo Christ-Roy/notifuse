@@ -166,7 +166,9 @@ def run():
         enroll(seq, mails(seq, "a", 25))
     n = wait(lambda: (lambda t, c: (t, c) if t >= 25 and c >= 25 else None)(sent_count("temoin"), sent_count("coupee")), 600)
     if not n:
-        raise NonAbouti(f"les 25 premiers envois ne sont pas partis : témoin {sent_count('temoin')}, coupée {sent_count('coupee')}")
+        ex = api("GET", "/api/veridian/queue.explain", workspace_id=WS, group_by="reason")
+        why = [(g.get("reason"), g.get("count"), (g.get("detail") or g.get("sample_detail") or "")[:90]) for g in ex.get("groups") or []]
+        raise NonAbouti(f"les 25 premiers envois ne sont pas partis : témoin {sent_count('temoin')}, coupée {sent_count('coupee')} ; file : {why}")
     log("25 + 25 premiers envois partis ; rejets écrits : témoin 1, coupée 3 (dont 1 « Relay access » rangé en politique)")
     reject(mails("temoin", "a", 1))
     reject(mails("coupee", "a", 2))
