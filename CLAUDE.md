@@ -87,7 +87,7 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 - `46` secrets HMAC cross-app (v1 refusée, 29/11)
 - `47` pricing — source de vérité
 - `108` **accès hors OAuth** : inventaire et remplaçants (Robert, 11/12)
-- `98` **activité Mail vers le Hub** par lots signés (§5.25) : file bornée, worker, métriques
+- `98` **activité Mail vers le Hub** par lots signés (§5.25)
 
 **CI, tests, déploiement**
 - `48` constitution CI — règles non négociables (tiers de promotion prod)
@@ -132,7 +132,8 @@ Commandes de vérité (cluster, dépôt, secrets) : fiche `72`.
 
 **Base de données workspace**
 - `39`-`40` DROP DATABASE WITH (FORCE), wipe orphelin + GC, record-first
-- `119` **base partagée** (RLS, un schéma, deux placements) : conception validée, étapes, cinq risques
+- `119` **base partagée** (RLS) : conception, étapes, risques ; dépilage borné
+- `120` **contrat KumoMTA** : champs, retour, ce qui gêne
 
 **Cold outbound — débit, caps, warmup (protection réputation)**
 - `03` throttle par provider · `04` plafond journalier · `08` débits et plafonds par infra · `19` classe par MX réel
