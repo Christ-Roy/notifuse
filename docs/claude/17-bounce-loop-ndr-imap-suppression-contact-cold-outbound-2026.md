@@ -83,10 +83,23 @@ porte de la fiche 66 lit l'effet du rebond sur le J0, qui n'était jamais posé)
   (sortie, terminée, en échec) retire la ligne avant le relais. Lecture en échec : laisse passer.
 - **Rattrapage** : le réconciliateur (invariant 1, « rebond non appliqué ») juge chaque rapport par
   la même règle et propose `replay_bounces`, qui rejoue les rapports sans effet dans la chaîne.
-- **« Relay access denied » = adresse morte** (décision du 23/11/2026) : un refus 5.7.x « Relay access
-  denied » est classé Hard (`domain.veridianIsRelayAccessDenied`) : le serveur du destinataire
-  n'héberge pas le domaine. Le 5.4.1 garde la règle d'octobre, un 4.x reste temporaire. Rapports
-  passés rejoués le 23/11 (35 contacts, sauvegarde `~/sauvegardes-manuelles/notifuse-ver220-rebonds-*/relay-access-denied/`).
+- **« Relay access denied » : adresse morte seulement si le DESTINATAIRE refuse** (VER-220 du 23/11/2026,
+  origine exigée par l'infra le 25/12/2026). Le même texte peut venir d'un de nos relais. Le rapport garde
+  `Remote-MTA` et `Reporting-MTA` (`mailbox.DSN.remote_mta|reporting_mta`), l'applicateur
+  (`bounces.relayOrigin`) décide avec `domain.VeridianRelayOriginFrom` et annote le diagnostic
+  (`[veridian-remote-mta=externe:<hôte>]`), que `domain.ClassifyBounce` lit :
+  - serveur du destinataire : **Hard** (contact banni de ses listes) ;
+  - un de nos relais (même domaine que le `Reporting-MTA`, qu'un hôte SMTP de l'espace, ou
+    `veridian.site`, `agences-veridian.fr`, `agence-veridian.fr`) : **temporaire** (SoftCount, personne ne
+    sort), et la ligne `BOUNCE_RELAY_DENIED_BY_OUR_RELAY` fait sonner l'alerte critique
+    `vrd-mail-refus-de-notre-relais` (`veridian-cluster`, groupe `veridian-notifuse-activite`) ;
+  - un fournisseur public (`veridianPublicMailDomains` : OVH, Hostinger, Gmail, Brevo…) n'est jamais
+    « notre relais », même si un profil envoie par lui (sinon tout MX OVH passerait pour une panne chez nous) ;
+  - sans `Remote-MTA` : la règle ne joue pas, le 5.7.x fait un refus de politique (contact gardé).
+  Le 5.4.1 garde la règle d'octobre, un 4.x reste temporaire. Relevé de prod du 25/12 : 164 rapports, 62
+  contacts en Hard, tous refusés par le serveur du destinataire (aucun `Remote-MTA` chez nous) ; 57 MX encore
+  actuels, 2 domaines partis ailleurs (déjà en rebond avant VER-220), 3 domaines sans MX. Essais :
+  `TestApply_RelayDeniedByOurRelayStaysTemporaryAndAlerts`, `TestVeridianRelayOriginFrom_ProdReportsAreRecipientServers`.
 
 ## Garde finale : adresse morte dans tout l'espace (24/12/2026)
 

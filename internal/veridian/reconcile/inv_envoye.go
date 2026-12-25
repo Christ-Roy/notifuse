@@ -56,7 +56,7 @@ const bounceRowsQuery = `
 	SELECT mh.id, lower(mh.contact_email), COALESCE(m.dsn->>'code', ''), COALESCE(m.dsn->>'diagnostic', ''),
 	       COALESCE(NULLIF(m.dsn->>'category', ''), 'inconnu'), mh.bounced_at IS NOT NULL, COALESCE(mh.bounce_type, '') <> '',
 	       m.occurred_at, COALESCE(m.profile_id, ''), lower(COALESCE(NULLIF(m.dsn->>'recipient', ''), mh.contact_email)),
-	       COALESCE(m.dsn->>'severity', '')
+	       COALESCE(m.dsn->>'severity', ''), COALESCE(m.dsn->>'remote_mta', ''), COALESCE(m.dsn->>'reporting_mta', '')
 	FROM veridian_mail_message m
 	JOIN message_history mh ON mh.id = m.link->>'sent_message_id'
 	WHERE m.direction = 'in' AND m.kind = 'bounce_hard' AND m.occurred_at < $1` + commercialMH + `
@@ -65,6 +65,7 @@ const bounceRowsQuery = `
 // lostBounce : un rapport définitif dont l'effet attendu manque à l'historique.
 type lostBounce struct {
 	SentID, Contact, Code, Diagnostic, Category, ProfileID, Recipient, Severity string
+	RemoteMTA, ReportingMTA                                                     string
 	At                                                                          time.Time
 	Class                                                                       domain.BounceClassification
 }
@@ -81,14 +82,20 @@ func lostBounces(ctx context.Context, db Querier, cutoff time.Time) ([]lostBounc
 	for rs.Next() {
 		var b lostBounce
 		var bounced, typed bool
-		if err := rs.Scan(&b.SentID, &b.Contact, &b.Code, &b.Diagnostic, &b.Category, &bounced, &typed, &b.At, &b.ProfileID, &b.Recipient, &b.Severity); err != nil {
+		if err := rs.Scan(&b.SentID, &b.Contact, &b.Code, &b.Diagnostic, &b.Category, &bounced, &typed, &b.At, &b.ProfileID, &b.Recipient, &b.Severity, &b.RemoteMTA, &b.ReportingMTA); err != nil {
 			return nil, err
 		}
 		if seen[b.SentID] {
 			continue
 		}
 		seen[b.SentID] = true
-		b.Class = domain.ClassifyBounce(domain.BounceInput{Provider: domain.EmailProviderKindSMTP, Type: "Bounce", Subtype: b.Code, Diagnostic: b.Diagnostic})
+		// « Relay access denied » : qui l'a émis, comme la chaîne le lira au rejeu (sans les hôtes de
+		// l'espace, que l'applicateur ajoute : un refus d'un de leurs relais reste temporaire et sonne).
+		diag := b.Diagnostic
+		if domain.VeridianIsRelayAccessDenied(b.Code, diag) {
+			diag = domain.VeridianAnnotateRelayOrigin(diag, domain.VeridianRelayOriginFrom(b.RemoteMTA, b.ReportingMTA, nil), b.RemoteMTA)
+		}
+		b.Class = domain.ClassifyBounce(domain.BounceInput{Provider: domain.EmailProviderKindSMTP, Type: "Bounce", Subtype: b.Code, Diagnostic: diag})
 		switch {
 		case b.Class == domain.BounceClassificationHard && !bounced:
 		case b.Class == domain.BounceClassificationPolicyRefusal && !typed:

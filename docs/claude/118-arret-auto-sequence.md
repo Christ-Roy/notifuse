@@ -43,8 +43,8 @@ replie la ligne vers 78 caractères (RFC 3464 suit le pliage de RFC 5322), et av
 le contact, alors que le classement ne sait pas QUEL serveur a refusé. Le même texte peut venir d'un de nos relais (IP
 non autorisée, profil SMTP mal réglé) : un incident chez nous bannirait alors de bons contacts. Préalable exigé :
 `Remote-MTA` porté jusqu'à `domain.BounceInput`, rebond dur seulement si c'est le serveur du destinataire, et un essai
-rouge où le même texte émis par notre relais reste temporaire et sonne. Ce passage n'existe pas encore : la règle VER-220
-en prod (texte non replié) a le même angle mort. L'arrêt automatique compte déjà le texte coupé par « relay access » :
+rouge où le même texte émis par notre relais reste temporaire et sonne. Ce passage existe depuis le 25/12 (fiche 17, « Relay access
+denied ») ; le correctif du texte replié peut donc revenir dans un lot suivant. L'arrêt automatique compte déjà le texte coupé par « relay access » :
 au pire il met une séquence en pause (sens sûr), il ne bloque aucun contact.
 
 ## Épreuve

@@ -77,9 +77,9 @@ func DecodeDSN(ndr veridian_ndr.Result, deliveryStatus, bodyText string) *DSN {
 			d.Severity = string(veridian_ndr.SeveritySoft)
 		}
 	}
-	d.Provider = detectProvider(strings.Join([]string{
-		firstMatch(dsnRemoteMTARe, src), firstMatch(dsnReportMTARe, src), d.Diagnostic, d.Recipient,
-	}, " "))
+	d.RemoteMTA = mtaHost(firstMatch(dsnRemoteMTARe, src))
+	d.ReportingMTA = mtaHost(firstMatch(dsnReportMTARe, src))
+	d.Provider = detectProvider(strings.Join([]string{d.RemoteMTA, d.ReportingMTA, d.Diagnostic, d.Recipient}, " "))
 	d.Category, d.ReasonFR, d.AdviceFR = explain(d)
 	if d.Category == CatInconnu && d.Action == "delayed" {
 		d.Category = CatRetard
@@ -87,6 +87,11 @@ func DecodeDSN(ndr veridian_ndr.Result, deliveryStatus, bodyText string) *DSN {
 		d.AdviceFR = "Rien à faire : le relais réessaie pendant plusieurs jours."
 	}
 	return d
+}
+
+// mtaHost : l'hôte d'un champ Remote-MTA ou Reporting-MTA, sans point final ni crochets.
+func mtaHost(s string) string {
+	return truncate(strings.TrimSuffix(strings.Trim(strings.TrimSpace(s), "[]"), "."), 255)
 }
 
 func firstMatch(re *regexp.Regexp, s string) string {

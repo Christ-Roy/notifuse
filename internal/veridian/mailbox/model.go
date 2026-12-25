@@ -109,6 +109,10 @@ type DSN struct {
 	Recipient string `json:"recipient,omitempty"`
 	// Provider : fournisseur ou passerelle qui a répondu (Gmail, Orange, OVH, Microsoft...).
 	Provider string `json:"provider,omitempty"`
+	// RemoteMTA : le serveur qui a répondu (Remote-MTA) ; ReportingMTA : le relais qui a écrit le
+	// rapport (Reporting-MTA). Ils disent qui a refusé (« Relay access denied », 25/12/2026).
+	RemoteMTA    string `json:"remote_mta,omitempty"`
+	ReportingMTA string `json:"reporting_mta,omitempty"`
 	// ReasonFR : la raison en français courant.
 	ReasonFR string `json:"reason_fr"`
 	// AdviceFR : ce que ça implique pour la prospection.

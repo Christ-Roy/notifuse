@@ -268,8 +268,10 @@ func ClassifyBounce(in BounceInput) BounceClassification {
 		if isRecipientRejected541(subtype, in.Diagnostic) {
 			return BounceClassificationHard
 		}
-		if veridianIsRelayAccessDenied(subtype, in.Diagnostic) { // VER-220 : serveur qui n'héberge pas le domaine
-			return BounceClassificationHard
+		// VER-220 : « Relay access denied » selon qui l'a émis (serveur du destinataire : adresse
+		// morte ; notre relais : temporaire ; inconnu : le code DSN décide).
+		if c := veridianClassifyRelayAccessDenied(subtype, in.Diagnostic); c != nil {
+			return *c
 		}
 		if c := classifyDSNCode(subtype); c != nil {
 			return *c

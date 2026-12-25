@@ -357,6 +357,7 @@ func (x *Executor) replayBounces(ctx context.Context) (map[string]any, error) {
 		err := x.Bounces.BounceReceived(ctx, x.WorkspaceID, mailbox.Bounce{
 			ProfileID: b.ProfileID, SentMessageID: b.SentID, Recipient: b.Recipient,
 			Code: b.Code, Diagnostic: b.Diagnostic, Severity: b.Severity,
+			RemoteMTA: b.RemoteMTA, ReportingMTA: b.ReportingMTA,
 		})
 		if err != nil {
 			failed++

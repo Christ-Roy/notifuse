@@ -340,10 +340,24 @@ func TestClassifyBounce(t *testing.T) {
 		},
 		{
 			// VER-220 (23/11/2026) : le serveur du destinataire n'héberge pas le domaine.
-			name: "SMTP NDR 5.7.1 Relay access denied (adresse morte) is Hard",
+			name: "SMTP NDR 5.7.1 Relay access denied by the recipient server is Hard",
+			in: BounceInput{Provider: EmailProviderKindSMTP, Type: "Bounce", Subtype: "5.7.1",
+				Diagnostic: "smtp; 554 5.7.1 <pax@merlintour.com>: Relay access denied [veridian-remote-mta=externe:mx1.mail.ovh.net]"},
+			expected: BounceClassificationHard,
+		},
+		{
+			// 25/12/2026 : le même texte émis par notre relais reste temporaire.
+			name: "SMTP NDR 5.7.1 Relay access denied by our relay is SoftCount",
+			in: BounceInput{Provider: EmailProviderKindSMTP, Type: "Bounce", Subtype: "5.7.1",
+				Diagnostic: "smtp; 554 5.7.1 <pax@merlintour.com>: Relay access denied [veridian-remote-mta=notre-relais:smtp.messagerie-nord-776.fr]"},
+			expected: BounceClassificationSoftCount,
+		},
+		{
+			// 25/12/2026 : sans origine lue, le code 5.7.x décide (refus de politique).
+			name: "SMTP NDR 5.7.1 Relay access denied of unknown origin is PolicyRefusal",
 			in: BounceInput{Provider: EmailProviderKindSMTP, Type: "Bounce", Subtype: "5.7.1",
 				Diagnostic: "smtp; 554 5.7.1 <pax@merlintour.com>: Relay access denied"},
-			expected: BounceClassificationHard,
+			expected: BounceClassificationPolicyRefusal,
 		},
 		{
 			name: "SMTP NDR 5.1.10 RecipientNotFound is Hard",

@@ -60,3 +60,17 @@ func TestDecodeDSN_DelayedAction(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 }
+
+// 25/12/2026 : le rapport garde qui a répondu (Remote-MTA) et qui l'a écrit (Reporting-MTA).
+func TestDecodeDSN_KeepsRemoteAndReportingMTA(t *testing.T) {
+	d := DecodeDSN(veridian_ndr.Result{IsNDR: true, Severity: veridian_ndr.SeverityHard, DSNCode: "5.7.1",
+		DiagnosticCode: "smtp; 554 5.7.1 <a@b.fr>: Relay access denied", Recipient: "a@b.fr"},
+		"Reporting-MTA: dns; smtp.messagerie-nord-776.fr\nAction: failed\nRemote-MTA: dns; mx4.mail.ovh.net.\n", "")
+	if d.RemoteMTA != "mx4.mail.ovh.net" || d.ReportingMTA != "smtp.messagerie-nord-776.fr" {
+		t.Fatalf("Remote-MTA %q, Reporting-MTA %q", d.RemoteMTA, d.ReportingMTA)
+	}
+	if d.Provider != "OVH" {
+		t.Fatalf("fournisseur %q", d.Provider)
+	}
+}
+

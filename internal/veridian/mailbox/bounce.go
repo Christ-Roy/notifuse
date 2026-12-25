@@ -23,6 +23,10 @@ type Bounce struct {
 	Code              string
 	Diagnostic        string
 	Severity          string
+	// RemoteMTA, ReportingMTA : le serveur qui a répondu et le relais qui a écrit le rapport
+	// (domain.VeridianRelayOriginFrom : qui a refusé).
+	RemoteMTA    string
+	ReportingMTA string
 }
 
 // BounceSink applique un rebond (historique, suppression du contact, sortie des séquences).
@@ -45,6 +49,8 @@ func bounceOf(v Verdict, link *Link, profile string) *Bounce {
 		Code:              v.DSN.Code,
 		Diagnostic:        v.DSN.Diagnostic,
 		Severity:          v.DSN.Severity,
+		RemoteMTA:         v.DSN.RemoteMTA,
+		ReportingMTA:      v.DSN.ReportingMTA,
 	}
 	if link != nil {
 		b.SentMessageID = link.SentMessageID

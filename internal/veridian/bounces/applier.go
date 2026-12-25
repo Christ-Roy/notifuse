@@ -60,10 +60,11 @@ func (a *Applier) Apply(ctx context.Context, ws string, b mailbox.Bounce) (Outco
 	if recipient == "" {
 		return Outcome{}, fmt.Errorf("rebond sans adresse en échec")
 	}
-	integ, err := a.sendingIntegration(ctx, ws, b.ProfileID)
+	integ, smtpHosts, err := a.sendingIntegration(ctx, ws, b.ProfileID)
 	if err != nil {
 		return Outcome{}, err
 	}
+	diagnostic := a.relayOrigin(ws, b, smtpHosts)
 	msgID := b.SentMessageID
 	if msgID == "" {
 		msgID = b.OriginalMessageID
@@ -74,7 +75,7 @@ func (a *Applier) Apply(ctx context.Context, ws string, b mailbox.Bounce) (Outco
 	}
 	raw, err := json.Marshal(domain.SMTPWebhookPayload{
 		Event: "bounce", Timestamp: now().UTC().Format(time.RFC3339), MessageID: msgID, Recipient: recipient,
-		BounceCategory: b.Code, DiagnosticCode: b.Diagnostic, Reason: b.Severity,
+		BounceCategory: b.Code, DiagnosticCode: diagnostic, Reason: b.Severity,
 	})
 	if err != nil {
 		return Outcome{}, err
@@ -84,7 +85,7 @@ func (a *Applier) Apply(ctx context.Context, ws string, b mailbox.Bounce) (Outco
 	if err := a.Webhooks.ProcessWebhook(ctx, ws, integ, raw, domain.InboundWebhookAuth{Internal: true}); err != nil {
 		return Outcome{}, fmt.Errorf("chaîne des rebonds: %w", err)
 	}
-	out := Outcome{Class: Classify(b.Code, b.Diagnostic)}
+	out := Outcome{Class: Classify(b.Code, diagnostic)}
 	reason := ""
 	switch out.Class {
 	case domain.BounceClassificationHard:
@@ -108,22 +109,55 @@ func Classify(code, diagnostic string) domain.BounceClassification {
 	return domain.ClassifyBounce(domain.BounceInput{Provider: domain.EmailProviderKindSMTP, Type: "Bounce", Subtype: code, Diagnostic: diagnostic})
 }
 
+// RelayDeniedByOurRelayLog : ligne de journal d'un « Relay access denied » émis par un de NOS relais,
+// relevée par l'alerte critique vrd-mail-refus-de-notre-relais (veridian-cluster).
+const RelayDeniedByOurRelayLog = "BOUNCE_RELAY_DENIED_BY_OUR_RELAY"
+
+// relayOrigin : le diagnostic remis à la chaîne. Pour un « Relay access denied » (5.7.x), il porte
+// qui l'a émis (domain.VeridianAnnotateRelayOrigin) : le serveur du destinataire en fait une
+// adresse morte ; un de nos relais, un échec temporaire et une alerte ; sans Remote-MTA, rien
+// n'est annoté et le code DSN décide (refus de politique).
+func (a *Applier) relayOrigin(ws string, b mailbox.Bounce, smtpHosts []string) string {
+	if !domain.VeridianIsRelayAccessDenied(b.Code, b.Diagnostic) {
+		return b.Diagnostic
+	}
+	origin := domain.VeridianRelayOriginFrom(b.RemoteMTA, b.ReportingMTA, smtpHosts)
+	if origin == domain.VeridianRelayOriginOurs && a.Log != nil {
+		domainPart := ""
+		if i := strings.LastIndex(b.Recipient, "@"); i >= 0 {
+			domainPart = strings.ToLower(b.Recipient[i+1:])
+		}
+		a.Log.WithFields(map[string]interface{}{
+			"workspace_id": ws, "profile_id": b.ProfileID, "remote_mta": b.RemoteMTA,
+			"reporting_mta": b.ReportingMTA, "recipient_domain": domainPart, "dsn": b.Code,
+		}).Error(RelayDeniedByOurRelayLog + " : un de nos relais refuse de relayer, rebond gardé temporaire (le contact n'est pas banni)")
+	}
+	return domain.VeridianAnnotateRelayOrigin(b.Diagnostic, origin, b.RemoteMTA)
+}
+
 // sendingIntegration : le profil d'envoi du mail rebondi s'il est SMTP, sinon le premier profil
-// SMTP du workspace (ProcessWebhook route sur EmailProvider.Kind).
-func (a *Applier) sendingIntegration(ctx context.Context, ws, profileID string) (string, error) {
+// SMTP du workspace (ProcessWebhook route sur EmailProvider.Kind), et les hôtes SMTP de l'espace
+// (nos relais, pour savoir qui a refusé).
+func (a *Applier) sendingIntegration(ctx context.Context, ws, profileID string) (string, []string, error) {
 	w, err := a.Workspaces.GetByID(ctx, ws)
 	if err != nil {
-		return "", fmt.Errorf("lecture du workspace: %w", err)
+		return "", nil, fmt.Errorf("lecture du workspace: %w", err)
+	}
+	var hosts []string
+	for _, i := range w.GetIntegrationsByType(domain.IntegrationTypeEmail) {
+		if i != nil && i.EmailProvider.SMTP != nil && i.EmailProvider.SMTP.Host != "" {
+			hosts = append(hosts, i.EmailProvider.SMTP.Host)
+		}
 	}
 	if p := w.GetIntegrationByID(profileID); p != nil && p.Type == domain.IntegrationTypeEmail && p.EmailProvider.Kind == domain.EmailProviderKindSMTP {
-		return p.ID, nil
+		return p.ID, hosts, nil
 	}
 	for _, i := range w.GetIntegrationsByType(domain.IntegrationTypeEmail) {
 		if i != nil && i.EmailProvider.Kind == domain.EmailProviderKindSMTP {
-			return i.ID, nil
+			return i.ID, hosts, nil
 		}
 	}
-	return "", fmt.Errorf("aucun profil d'envoi SMTP dans le workspace %s", ws)
+	return "", nil, fmt.Errorf("aucun profil d'envoi SMTP dans le workspace %s", ws)
 }
 
 // exitEnrollments sort le contact de ses inscriptions en cours. L'étape et la date restent posées
