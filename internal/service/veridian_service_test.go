@@ -28,7 +28,27 @@ type veridianServiceMocks struct {
 	emitter       *mocks.MockWebhookEmitter
 }
 
+// adresseDeCleDeProvision reconnaît l'adresse de la clé d'API d'une provision (« veridian-api-…@… »).
+type adresseDeCleDeProvision struct{}
+
+func (adresseDeCleDeProvision) Matches(x interface{}) bool {
+	s, ok := x.(string)
+	return ok && strings.HasPrefix(s, "veridian-api-")
+}
+func (adresseDeCleDeProvision) String() string { return "adresse de clé de provision (veridian-api-…)" }
+
+// newVeridianService : le montage commun. La provision cherche si l'adresse de sa clé d'API est déjà prise
+// (freeProvisionAPIKeyPrefix, 25/12/2026) : par défaut elle est libre. Les essais de ce cas utilisent
+// newVeridianServiceSansCleLibre.
 func newVeridianService(t *testing.T) (*veridianService, *veridianServiceMocks) {
+	t.Helper()
+	svc, m := newVeridianServiceSansCleLibre(t)
+	m.userRepo.EXPECT().GetUserByEmail(gomock.Any(), adresseDeCleDeProvision{}).
+		Return(nil, &domain.ErrUserNotFound{Message: "user not found"}).AnyTimes()
+	return svc, m
+}
+
+func newVeridianServiceSansCleLibre(t *testing.T) (*veridianService, *veridianServiceMocks) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
@@ -926,6 +946,7 @@ func TestVeridianService_GetStatus(t *testing.T) {
 		MonthlyEmailQuota:   -1,
 		EmailsSentThisMonth: 250,
 	}, nil).Times(1)
+	m.workspaceRepo.EXPECT().GetByID(ctx, "ws-1").Return(&domain.Workspace{ID: "ws-1"}, nil).Times(1)
 
 	resp, err := svc.GetStatus(ctx, "ws-1")
 	require.NoError(t, err)
@@ -2284,7 +2305,7 @@ func TestIssueMagicLinkForHub_UserNotFound_MessageNotFound(t *testing.T) {
 }
 
 func TestIssueMagicLinkForHub_APIKeyUser_Rejected(t *testing.T) {
-	svc, m := newVeridianService(t)
+	svc, m := newVeridianServiceSansCleLibre(t)
 	expectHubUserIDMiss(m)
 	ctx := context.Background()
 

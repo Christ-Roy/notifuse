@@ -541,7 +541,7 @@ func (s *veridianService) Provision(ctx context.Context, input domain.ProvisionI
 	// upstream exige que le caller soit member/owner du workspace — root l'est
 	// encore a ce stade. Prefix unique par tenant pour eviter les collisions
 	// "user already exists" (Notifuse derive un email du prefix).
-	apiKeyPrefix := "veridian-api-" + input.TenantID
+	apiKeyPrefix := s.freeProvisionAPIKeyPrefix(ctx, input.TenantID, "veridian-api-"+input.TenantID)
 	apiKeyToken, apiKeyEmail, err := s.workspaceService.CreateAPIKey(rootCtx, input.TenantID, apiKeyPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("create api key: %w", err)
@@ -1553,6 +1553,19 @@ func (s *veridianService) GetStatus(ctx context.Context, tenantID string) (*doma
 	if err != nil {
 		return nil, err
 	}
+	// 25/12/2026 (Hub, recalage de la préprod) : une ligne de plan peut survivre à son espace (espace perdu, base
+	// recréée). Le statut répondait alors 200 et le Hub ne pouvait pas savoir qu'il fallait le recréer. Sans ligne
+	// workspaces, le statut est un 404 tenant_not_found ; le Hub rejoue la provision, qui reconstruit l'espace sur
+	// sa ligne de plan. Un espace en suppression douce garde sa réponse (deleted_at, CONTRAT-HUB §5.8).
+	if p.DeletedAt == nil && s.workspaceRepo != nil {
+		if _, wErr := s.workspaceRepo.GetByID(ctx, tenantID); wErr != nil {
+			var notFound *domain.ErrWorkspaceNotFound
+			if errors.As(wErr, &notFound) {
+				return nil, fmt.Errorf("veridian_plan: workspace %s not found (ligne de plan sans espace): %w", tenantID, sql.ErrNoRows)
+			}
+			return nil, fmt.Errorf("status: lecture de l'espace: %w", wErr)
+		}
+	}
 	return &domain.StatusResponse{
 		TenantID:            p.WorkspaceID,
 		Status:              p.Status,
@@ -1564,6 +1577,61 @@ func (s *veridianService) GetStatus(ctx context.Context, tenantID string) (*doma
 		SuspendedReason:     p.SuspendedReason,
 		DeletedAt:           p.DeletedAt,
 	}, nil
+}
+
+// freeProvisionAPIKeyPrefix rend un préfixe de clé d'API libre pour la provision (25/12/2026, Hub, recalage de la
+// préprod). L'utilisateur technique « <préfixe>@<hôte> » d'un espace perdu survit à l'espace, et CreateAPIKey refusait
+// de le recréer (« this user already exists ») : la provision n'était pas rejouable, le Hub recevait un 500.
+//   - aucun utilisateur à cette adresse : le préfixe tel quel ;
+//   - un utilisateur d'API sans AUCUNE appartenance (clé d'un espace disparu, qui n'ouvre plus rien) : il est retiré,
+//     puis le préfixe sert de nouveau ;
+//   - sinon (appartenance vivante, clé peut-être encore utilisée, ou compte humain) : rien n'est touché, et le préfixe
+//     reçoit un suffixe unique, comme la rotation de clé.
+//
+// Une lecture en échec rend aussi le préfixe suffixé : jamais de suppression à l'aveugle.
+func (s *veridianService) freeProvisionAPIKeyPrefix(ctx context.Context, tenantID, prefix string) string {
+	host := s.apiEndpoint
+	host = strings.TrimPrefix(strings.TrimPrefix(host, "https://"), "http://")
+	if i := strings.Index(host, "/"); i != -1 {
+		host = host[:i]
+	}
+	unique := fmt.Sprintf("%s-r%d", prefix, time.Now().UnixMilli()%1_000_000_000)
+	if host == "" || s.userRepo == nil {
+		return prefix
+	}
+	u, err := s.userRepo.GetUserByEmail(ctx, prefix+"@"+host)
+	if err != nil || u == nil {
+		return prefix // personne à cette adresse (ErrUserNotFound) : la voie habituelle
+	}
+	log := func(msg string, extra map[string]interface{}) {
+		if s.logger == nil {
+			return
+		}
+		f := map[string]interface{}{"tenant_id": tenantID, "api_email": u.Email, "user_id": u.ID}
+		for k, v := range extra {
+			f[k] = v
+		}
+		s.logger.WithFields(f).Warn(msg)
+	}
+	if u.Type != domain.UserTypeAPIKey || s.workspaceRepo == nil {
+		log("veridian: provision, adresse de clé déjà prise par un compte non technique, préfixe unique", nil)
+		return unique
+	}
+	memberships, mErr := s.workspaceRepo.GetUserWorkspaces(ctx, u.ID)
+	if mErr != nil || len(memberships) > 0 {
+		extra := map[string]interface{}{"memberships": len(memberships)}
+		if mErr != nil {
+			extra["error"] = mErr.Error()
+		}
+		log("veridian: provision, clé d'API existante encore rattachée, laissée en place, préfixe unique", extra)
+		return unique
+	}
+	if dErr := s.userRepo.Delete(ctx, u.ID); dErr != nil {
+		log("veridian: provision, clé orpheline non retirée, préfixe unique", map[string]interface{}{"error": dErr.Error()})
+		return unique
+	}
+	log("veridian: provision, clé d'API orpheline d'un espace disparu retirée avant recréation", nil)
+	return prefix
 }
 
 // GenerateMagicLink construit une URL signin signed-in pour un user d'un

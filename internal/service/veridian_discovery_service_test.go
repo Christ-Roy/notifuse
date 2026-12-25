@@ -90,7 +90,7 @@ func TestLookupByEmail_UserNotFound_MessageNotFound(t *testing.T) {
 }
 
 func TestLookupByEmail_APIKeyUser_Excluded(t *testing.T) {
-	svc, m := newVeridianService(t)
+	svc, m := newVeridianServiceSansCleLibre(t)
 
 	email := "veridian-api-tenant@notifuse.app"
 	apiKeyUser := &domain.User{ID: "apikey-uuid", Email: email, Type: domain.UserTypeAPIKey}
