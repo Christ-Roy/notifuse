@@ -57,7 +57,12 @@ const (
 	envCHUser     = "VERIDIAN_VERIFICATION_CH_USER"      // compte de lecture seule
 	envCHPassword = "VERIDIAN_VERIFICATION_CH_PASSWORD"  // Secret
 	envCHTable    = "VERIDIAN_VERIFICATION_CH_TABLE"     // défaut odh.address_verifications_current
-	defaultTable  = "odh.address_verifications_current"
+	// Vue d'envoi d'ODH (migration 0214, 25/12/2026) : le dernier verdict CONFIRMÉ de moins de 30 jours par adresse,
+	// adresses en minuscules, sans colonne confirmed. Compte adresses_ro (SELECT sur cette seule vue), commun avec la
+	// porte de Prospection. La vue brute (rawTable, une ligne par adresse avec confirmed) reste lisible par le réglage
+	// VERIDIAN_VERIFICATION_CH_TABLE : c'est elle que l'essai du staging alimente (fiche 117).
+	defaultTable  = "odh.address_verifications_envoi_30j"
+	rawTable      = "odh.address_verifications_current"
 	defaultMaxAge = 30
 )
 

@@ -7,6 +7,9 @@ staging (127.0.0.1:1025, aucun mail dehors). Deux séquences live :
   coupée  : 25 premiers envois, 3 rejets définitifs (12 %) → la séquence passe en pause seule, les 10 nouveaux attendent
             (automation_paused dans queue.explain et le journal des décisions)
 Puis la séquence coupée est relancée : le compte repart de la coupure, les 10 en attente partent.
+Espace HORS PORTÉE (apclient…, non couvert par VERIDIAN_AUTOPAUSE_WORKSPACES=apessai* du staging) : une séquence au même
+taux (3 rejets sur 25, 12 %) n'est PAS arrêtée, ses 10 nouveaux partent (décision de l'infra du 25/12 : un espace de
+client n'est jamais mis en pause par l'arrêt automatique sans Robert).
 
 Les rejets sont écrits dans message_history de la base de l'espace jetable (staging), comme les écrit la chaîne des
 rebonds (bounced_at + HardBounce ; « Relay access denied » rangé en PolicyBounce, cas d'avant le correctif) : le staging
@@ -20,6 +23,8 @@ ap.add_argument("--keep", action="store_true")
 a = ap.parse_args()
 STAMP = str(int(time.time()))[-7:]
 WS = f"apessai{STAMP}"
+WS_CLIENT = f"apclient{STAMP}"  # hors de la portée du staging (apessai*) : un espace « client »
+SPACES = {}  # espace -> api_key
 KUBECTL = os.path.expanduser("~/.local/opt/k8s/kubectl")
 KENV = {**os.environ, "KUBECONFIG": os.path.expanduser("~/.kube/veridian.yaml")}
 RESULT = []
@@ -80,7 +85,7 @@ def api(method, res, body=None, **params):
 
 def sql(q):
     """Base de l'espace JETABLE du staging, seulement."""
-    assert WS.startswith("apessai")
+    assert WS.startswith(("apessai", "apclient"))
     # Les requêtes de l'essai sont idempotentes (UPDATE ciblés, SELECT) : une coupure du flux kubectl exec se rejoue
     # (25/12 : « connection reset by peer » vers l'API k3s a coupé un essai après ses 25 envois).
     for essai in range(3):
@@ -108,6 +113,17 @@ def wait(cond, seconds, every=10):
             return v
         time.sleep(every)
     return cond()
+
+
+def inws(ws, f, *args, **kw):
+    """f joué dans l'espace ws (api et sql visent WS et KEY)."""
+    global WS, KEY
+    old = (WS, KEY)
+    WS, KEY = ws, SPACES.get(ws)
+    try:
+        return f(*args, **kw)
+    finally:
+        WS, KEY = old
 
 
 def mails(seq, lot, n):
@@ -176,22 +192,40 @@ def reject(emails, relay=False):
 
 # Le planificateur des automations traite 3 contacts par passe de 40 s (mesuré le 25/12 en staging) : 50 contacts
 # demandent une douzaine de minutes, d'où des attentes de 30 min.
+def prepare_client():
+    global KEY
+    inws(WS_CLIENT, prepare_and_keep)
+
+
+def prepare_and_keep():
+    prepare()
+    SPACES[WS] = KEY
+
+
 def run():
     prepare()
+    SPACES[WS] = KEY
+    prepare_client()
     for seq in ("temoin", "coupee"):
         enroll(seq, mails(seq, "a", 25))
-    n = wait(lambda: (lambda t, c: (t, c) if t >= 25 and c >= 25 else None)(sent_count("temoin"), sent_count("coupee")), 1800)
+    inws(WS_CLIENT, enroll, "coupee", mails("client", "a", 25))
+    n = wait(lambda: (lambda t, c, h: (t, c) if t >= 25 and c >= 25 and h >= 25 else None)(
+        sent_count("temoin"), sent_count("coupee"), inws(WS_CLIENT, sent_count, "coupee")), 1800)
     if not n:
         ex = api("GET", "/api/veridian/queue.explain", workspace_id=WS, group_by="reason")
         why = [(g.get("reason"), g.get("count"), (g.get("detail") or g.get("sample_detail") or "")[:90]) for g in ex.get("groups") or []]
-        raise NonAbouti(f"les 25 premiers envois ne sont pas partis : témoin {sent_count('temoin')}, coupée {sent_count('coupee')} ; file : {why}")
+        raise NonAbouti(f"les 25 premiers envois ne sont pas partis : témoin {sent_count('temoin')}, coupée {sent_count('coupee')}, "
+                        f"hors portée {inws(WS_CLIENT, sent_count, 'coupee')} ; file : {why}")
     log("25 + 25 premiers envois partis ; rejets écrits : témoin 1, coupée 3 (dont 1 « Relay access » rangé en politique)")
     reject(mails("temoin", "a", 1))
     reject(mails("coupee", "a", 2))
     reject(mails("coupee", "a", 3)[2:], relay=True)
+    inws(WS_CLIENT, reject, mails("client", "a", 2))
+    inws(WS_CLIENT, reject, mails("client", "a", 3)[2:], relay=True)
     time.sleep(70)  # une séquence saine est relue au plus une fois par minute
     for seq in ("temoin", "coupee"):
         enroll(seq, mails(seq, "b", 10))
+    inws(WS_CLIENT, enroll, "coupee", mails("client", "b", 10))
 
     t = wait(lambda: (lambda x: x if x >= 35 else None)(sent_count("temoin")), 1800) or sent_count("temoin")
     case("témoin (4 %) : les 10 nouveaux partent, la séquence reste live", t >= 35 and status("temoin") == "live", f"{t} envois, {status('temoin')}")
@@ -214,6 +248,12 @@ def run():
     cut = sql("SELECT envois || '/' || rejets FROM veridian_automation_autopause WHERE automation_id = 'coupee'")
     case("la coupure est écrite (25 envois, 3 rejets)", cut == "25/3", cut)
 
+    h = wait(lambda: (lambda x: x if x >= 35 else None)(inws(WS_CLIENT, sent_count, "coupee")), 1800) or inws(WS_CLIENT, sent_count, "coupee")
+    case("hors portée (12 %) : la séquence d'un espace non couvert reste live, ses 10 nouveaux partent",
+         h >= 35 and inws(WS_CLIENT, status, "coupee") == "live", f"{h} envois, {inws(WS_CLIENT, status, 'coupee')}")
+    cut2 = inws(WS_CLIENT, sql, "SELECT count(*) FROM veridian_automation_autopause")
+    case("hors portée : aucune coupure écrite", cut2 == "0", cut2)
+
     api("POST", "/api/automations.activate", {"workspace_id": WS, "automation_id": "coupee"})
     log("séquence coupée relancée par l'opérateur ; le compte repart de la coupure")
     c = wait(lambda: (lambda x: x if x >= 35 else None)(sent_count("coupee")), 1800) or sent_count("coupee")
@@ -221,12 +261,12 @@ def run():
 
 
 def main():
-    log(f"espace {WS}, staging {cli('version').get('git_sha')}")
+    log(f"espaces {WS} (couvert) et {WS_CLIENT} (hors portée), staging {cli('version').get('git_sha')}")
     try:
         run()
     finally:
         if not a.keep:
-            log(f"espace effacé : {str(cli('wipe', '--ids', WS, check=False))[:120]}")
+            log(f"espaces effacés : {str(cli('wipe', '--ids', WS + ',' + WS_CLIENT, check=False))[:160]}")
     return 0 if RESULT and all(RESULT) else 1
 
 

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var tableRx = regexp.MustCompile(`^[a-z_]+\.[a-z_]+$`)
+var tableRx = regexp.MustCompile(`^[a-z_]+\.[a-z0-9_]+$`)
 
 // ClickHouse lit la vue des verdicts par l'interface HTTP de ClickHouse, en lecture seule. L'adresse passe en
 // paramètre de requête typé ({email:String}) : jamais concaténée dans le SQL.
@@ -36,8 +36,12 @@ func (s ClickHouse) Lookup(ctx context.Context, email string) (Verdict, error) {
 	if !tableRx.MatchString(s.Table) {
 		return Verdict{}, fmt.Errorf("table de verdicts mal formée : %q", s.Table)
 	}
-	q := "SELECT verdict, confirmed, toUnixTimestamp(checked_at) AS checked_ts FROM " + s.Table +
-		" WHERE email = {email:String} LIMIT 2 FORMAT JSONEachRow"
+	// La vue d'envoi ne rend que des verdicts confirmés : elle n'a pas de colonne confirmed. La vue brute la porte.
+	cols := "verdict, toUnixTimestamp(checked_at) AS checked_ts"
+	if s.Table == rawTable {
+		cols = "verdict, confirmed, toUnixTimestamp(checked_at) AS checked_ts"
+	}
+	q := "SELECT " + cols + " FROM " + s.Table + " WHERE email = {email:String} LIMIT 2 FORMAT JSONEachRow"
 	params := url.Values{"database": {"odh"}, "param_email": {email}, "readonly": {"1"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.URL+"/?"+params.Encode(), strings.NewReader(q))
 	if err != nil {
@@ -63,10 +67,11 @@ func (s ClickHouse) Lookup(ctx context.Context, email string) (Verdict, error) {
 	if resp.StatusCode != http.StatusOK {
 		return Verdict{}, fmt.Errorf("ClickHouse HTTP %d : %s", resp.StatusCode, firstLine(body))
 	}
-	return parseRows(body)
+	return parseRows(body, s.Table != rawTable)
 }
 
-func parseRows(body []byte) (Verdict, error) {
+// parseRows : confirmedByView quand la vue ne rend que des verdicts confirmés (vue d'envoi, sans colonne confirmed).
+func parseRows(body []byte, confirmedByView bool) (Verdict, error) {
 	var lines []string
 	for _, l := range strings.Split(string(body), "\n") {
 		if strings.TrimSpace(l) != "" {
@@ -86,12 +91,15 @@ func parseRows(body []byte) (Verdict, error) {
 	if err := dec.Decode(&r); err != nil {
 		return Verdict{}, fmt.Errorf("ligne de verdict illisible : %w", err)
 	}
-	if r.Verdict == nil || r.Confirmed == nil || r.CheckedTS == nil {
+	if r.Verdict == nil || r.CheckedTS == nil || (!confirmedByView && r.Confirmed == nil) {
 		return Verdict{}, errors.New("ligne de verdict sans verdict, confirmed ou checked_at")
 	}
-	confirmed, err := parseBool(*r.Confirmed)
-	if err != nil {
-		return Verdict{}, err
+	confirmed := confirmedByView
+	if !confirmedByView {
+		var err error
+		if confirmed, err = parseBool(*r.Confirmed); err != nil {
+			return Verdict{}, err
+		}
 	}
 	ts, err := r.CheckedTS.Int64()
 	if err != nil || ts <= 0 {

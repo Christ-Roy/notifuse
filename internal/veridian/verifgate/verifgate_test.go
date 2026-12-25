@@ -84,7 +84,7 @@ func TestBuild_BrokenConfigFailsClosed(t *testing.T) {
 	_, err := c.Admit(context.Background(), "a@b.fr")
 	assert.Error(t, err)
 
-	ok := Build(Config{Enabled: true, Workspaces: map[string]bool{"vgessai": true}, CHTable: defaultTable}, nil)
+	ok := Build(Config{Enabled: true, Workspaces: map[string]bool{"vgessai": true}, CHTable: rawTable}, nil)
 	assert.True(t, ok.Applies("vgessai"))
 	assert.False(t, ok.Applies("greenbeamcraft"), "un espace hors liste n'est pas concerné")
 
@@ -142,7 +142,7 @@ func TestClickHouse_Lookup(t *testing.T) {
 	var req http.Request
 	var sql string
 	srv := chServer(t, 200, `{"verdict":"existe","confirmed":1,"checked_ts":1766534400}`+"\n", &req, &sql)
-	s := ClickHouse{URL: srv.URL, User: "notifuse_verif", Password: "pw", Table: defaultTable}
+	s := ClickHouse{URL: srv.URL, User: "notifuse_verif", Password: "pw", Table: rawTable}
 
 	v, err := s.Lookup(context.Background(), "x'; DROP TABLE odh.t; --@b.fr")
 	require.NoError(t, err)
@@ -177,7 +177,7 @@ func TestClickHouse_LookupStates(t *testing.T) {
 			var req http.Request
 			var sql string
 			srv := chServer(t, c.status, c.body, &req, &sql)
-			v, err := ClickHouse{URL: srv.URL, User: "u", Table: defaultTable}.Lookup(context.Background(), "a@b.fr")
+			v, err := ClickHouse{URL: srv.URL, User: "u", Table: rawTable}.Lookup(context.Background(), "a@b.fr")
 			if c.wantErr {
 				assert.Error(t, err)
 				return
@@ -187,7 +187,7 @@ func TestClickHouse_LookupStates(t *testing.T) {
 		})
 	}
 
-	_, err := ClickHouse{URL: "http://127.0.0.1:1", User: "u", Table: defaultTable}.Lookup(context.Background(), "a@b.fr")
+	_, err := ClickHouse{URL: "http://127.0.0.1:1", User: "u", Table: rawTable}.Lookup(context.Background(), "a@b.fr")
 	assert.Error(t, err, "source injoignable")
 	_, err = ClickHouse{URL: "http://x", User: "u", Table: "odh.t WHERE 1"}.Lookup(context.Background(), "a@b.fr")
 	assert.True(t, err != nil && strings.Contains(err.Error(), "mal formée"))
@@ -197,4 +197,30 @@ func TestDescribe(t *testing.T) {
 	assert.Equal(t, "*", describe(Config{AllSpaces: true}))
 	assert.Equal(t, "(aucun)", describe(Config{}))
 	assert.Equal(t, "a,b", describe(Config{Workspaces: map[string]bool{"b": true, "a": true}}))
+}
+
+// Vue d'envoi d'ODH (0214, 25/12/2026) : pas de colonne confirmed, la vue ne rend que des verdicts confirmés de moins
+// de 30 jours. Une ligne est donc confirmée ; aucune ligne, le premier contact attend ; un verdict autre que « existe »
+// le retient aussi.
+func TestClickHouse_SendingView(t *testing.T) {
+	var req http.Request
+	var sql string
+	srv := chServer(t, 200, `{"verdict":"existe","checked_ts":1766534400}`+"\n", &req, &sql)
+	v, err := ClickHouse{URL: srv.URL, User: "adresses_ro", Password: "pw", Table: defaultTable}.Lookup(context.Background(), "a@b.fr")
+	require.NoError(t, err)
+	assert.Equal(t, Verdict{Found: true, Verdict: "existe", Confirmed: true, CheckedAt: time.Unix(1766534400, 0).UTC()}, v)
+	assert.Contains(t, sql, "FROM odh.address_verifications_envoi_30j WHERE email = {email:String}")
+	assert.NotContains(t, sql, "confirmed", "la vue d'envoi n'a pas de colonne confirmed")
+	assert.Equal(t, "adresses_ro", req.Header.Get("X-ClickHouse-User"), "utilisateur en en-tête (en paramètre d'URL : 516 empty user name)")
+	assert.Empty(t, req.URL.Query().Get("user"))
+	assert.Equal(t, "pw", req.Header.Get("X-ClickHouse-Key"))
+
+	now := time.Unix(1766534400, 0).Add(time.Hour)
+	assert.True(t, Decide(v, now, 30*24*time.Hour).Admitted)
+	for _, body := range []string{"", `{"verdict":"inexistante","checked_ts":1766534400}`} {
+		srv := chServer(t, 200, body, &req, &sql)
+		v, err := ClickHouse{URL: srv.URL, User: "adresses_ro", Table: defaultTable}.Lookup(context.Background(), "a@b.fr")
+		require.NoError(t, err)
+		assert.False(t, Decide(v, now, 30*24*time.Hour).Admitted, "vue vide ou verdict autre que « existe » : le contact attend (%q)", body)
+	}
 }

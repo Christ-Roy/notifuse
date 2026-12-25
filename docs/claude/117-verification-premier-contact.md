@@ -16,8 +16,11 @@ l'import. Le seul endroit par où tout passe est le worker.
    transactionnel réservé, vers un contact qui n'a **jamais reçu d'e-mail réussi de cet espace** (`message_history` :
    `sent_at` posé, sans `failed_at`, sans rebond dur ni refus de politique ; un rebond mou compte comme reçu).
    Une relance J+4/J+10 (J0 livré) n'est donc pas concernée. Le transactionnel et la boîte unifiée (`mail`) non plus.
-2. **Admis** : la vue ClickHouse ODH `odh.address_verifications_current` (dernier verdict par adresse) porte `existe`,
-   `confirmed = 1`, `checked_at` de moins de 30 jours. Même règle que VER-309 (`verification_gate.json`).
+2. **Admis** : seul un verdict `existe`, confirmé, de moins de 30 jours. Prod : la vue d'envoi ODH
+   `odh.address_verifications_envoi_30j` (migration ODH 0214) ne rend que le dernier verdict confirmé de moins de 30 jours
+   par adresse (minuscules), sans colonne `confirmed` : une ligne `existe` admet, aucune ligne ou tout autre verdict
+   retient, et une vue VIDE retient tout. Même règle que VER-309 (`verification_gate.json`). Staging : la vue brute
+   `odh.address_verifications_current` (une ligne par adresse, avec `confirmed`), que l'essai alimente.
 3. **Sinon l'entrée RESTE en file**, jamais supprimée, le contact ne sort pas de la séquence. Raisons stables (visibles dans
    `queue.explain`, `queue.entries`, `logs:decisions`) :
    - `verification_missing` : aucun verdict ; `verification_stale` : verdict trop vieux ;
@@ -31,11 +34,18 @@ l'import. Le seul endroit par où tout passe est le worker.
 - `VERIDIAN_VERIFICATION_GATE=on|off` (défaut off) ; `VERIDIAN_VERIFICATION_WORKSPACES` : ids séparés par des virgules,
   `préfixe*`, ou `*` (tous). Un espace hors liste n'est pas concerné.
 - `VERIDIAN_VERIFICATION_CH_URL` (ClickHouse ODH, `http://100.96.29.49:28123`, réseau hôte de rise), `_CH_USER`
-  (`notifuse_verif`), `_CH_PASSWORD` (Secret, clé `ODH_VERIF_CH_PASSWORD`), `_CH_TABLE`, `_MAX_AGE_DAYS` (30).
+  (`notifuse_verif` en staging ; en prod `adresses_ro`, commun avec la porte de Prospection, SELECT sur la seule vue
+  d'envoi), `_CH_PASSWORD` (Secret scellé, jamais une valeur du chart), `_CH_TABLE` (défaut la vue d'envoi), `_MAX_AGE_DAYS` (30).
+  Utilisateur ET clé en en-têtes (`X-ClickHouse-User`, `X-ClickHouse-Key`) : l'utilisateur en paramètre d'URL rend
+  516 « empty user name » (mesuré par Prospection le 25/12).
+- **Prod (décision de l'infra, 25/12/2026)** : robertbrunon seul. À allumer quand ODH a créé `adresses_ro` et la vue,
+  preuve en prod avec une adresse sans verdict. Réseau : sorties de la prod ouvertes (NetworkPolicy Ingress seule),
+  `100.96.29.49:28123` répond depuis les deux pods (ovh-prod et rise, 25/12). Fermer les sorties est un autre chantier
+  (branche `proposition/sorties-prod`, recette d'abord).
 - **Fermeture par défaut** : porte demandée mais configuration illisible = elle s'applique PARTOUT et chaque lecture échoue
   (`verification_unavailable`). Aucune lecture n'est traitée comme « admis ».
 - Requête HTTP en lecture seule, adresse en paramètre typé (`{email:String}`), délai 5 s. Verdict gardé 5 min par
-  exemplaire, une erreur jamais. `confirmed` est un UInt8 (0/1) : toute autre valeur est illisible.
+  exemplaire, une erreur jamais. Vue brute : `confirmed` est un UInt8 (0/1), toute autre valeur est illisible.
 - Compte `notifuse_verif` : profil `notifuse_verif_profile` (readonly, 5 s, 1 fil, 2 M lignes), `SELECT` sur
   `odh.address_verifications` et `_current` seulement. Vu rouge puis vert depuis un pod Notifuse le 24/12 : la vue répond,
   `odh.company_master` et une écriture sont refusées, un mauvais mot de passe rend 403. Mot de passe :
