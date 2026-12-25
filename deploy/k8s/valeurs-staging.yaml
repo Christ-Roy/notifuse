@@ -28,6 +28,10 @@ composants:
       # sauf trafic admis par une NetworkPolicy (nft, chaîne « conteneurs ») : sans cette ligne, « connection refused » depuis le pod.
       - to: [{ ipBlock: { cidr: 100.96.29.49/32 } }]
         ports: [{ port: 28123, protocol: TCP }]
+      # 25/12 : la porte du relais (VER-225) interroge les serveurs AUTORITAIRES de Spamhaus ZEN en direct. Sans cette ligne,
+      # « read udp … :53: connection refused » : relay_unverified, aucun envoi commercial ne part en staging. DNS seul, pas SMTP.
+      - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]
+        ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
     veille: { delai: 900, port: 8081 }   # KEDA http-add-on : zero exemplaire apres 15 min sans requete (Nomad : Sablier)
     sondes:
       pret: { http: /healthz, toutesLes: 5, delaiMax: 5, echecs: 2 }  # Nomad : check /healthz, 5 s
