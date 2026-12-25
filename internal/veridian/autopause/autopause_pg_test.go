@@ -59,8 +59,8 @@ func TestBreaker_RealSchemaCountsAndRearms(t *testing.T) {
 			si = info
 		}
 		_, err := db.Exec(`INSERT INTO message_history (id, contact_email, template_id, template_version, channel, message_data,
-			automation_id, sent_at, bounced_at, bounce_type, status_info) VALUES ($1, $1 || '@x.fr', 't', 1, 'email', '{}', 'seq', NOW() - interval '1 hour', $2, $3, $4)`,
-			id, b, bt, si)
+			automation_id, sent_at, bounced_at, bounce_type, status_info) VALUES ($1, $2, 't', 1, 'email', '{}', 'seq', NOW() - interval '1 hour', $3, $4, $5)`,
+			id, id+"@x.fr", b, bt, si)
 		require.NoError(t, err)
 	}
 	for i := 0; i < 16; i++ {
