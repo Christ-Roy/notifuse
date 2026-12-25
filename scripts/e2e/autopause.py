@@ -200,8 +200,14 @@ def run():
     case("coupée (12 %) : la séquence passe en pause seule", st == "paused", st)
     case("coupée : aucun des 10 nouveaux ne part", c == 25, f"{c} envois")
     ex = api("GET", "/api/veridian/queue.explain", workspace_id=WS, group_by="automation,reason")
-    paused = sum(g.get("count") or 0 for g in ex.get("groups") or [] if g.get("automation_id") == "coupee" and g.get("reason") == "automation_paused")
-    case("queue.explain montre la file en automation_paused", paused >= 9, [(g.get("automation_id"), g.get("reason"), g.get("count")) for g in ex.get("groups") or []])
+    groups = [(g.get("automation_id"), g.get("reason"), g.get("count") or 0) for g in ex.get("groups") or []]
+    paused = sum(n for a, r, n in groups if a == "coupee" and r == "automation_paused")
+    other = sum(n for a, r, n in groups if a == "coupee" and r != "automation_paused")
+    # Une séquence en pause n'avance plus ses contacts : ceux que le planificateur n'avait pas encore passés
+    # restent au déclencheur, hors de la file. Les 10 sont retenus, en file (automation_paused) ou au déclencheur.
+    at_trigger = int(sql("SELECT count(*) FROM contact_automations WHERE automation_id = 'coupee' AND status = 'active' AND current_node_id = 't'") or 0)
+    case("queue.explain montre la file en automation_paused, les 10 retenus", paused >= 1 and other == 0 and paused + at_trigger == 10,
+         f"file {groups}, au déclencheur {at_trigger}")
     dec = api("GET", "/api/veridian/decisions.list", workspace_id=WS, reason="automation_paused", limit=20).get("decisions") or []
     case("le journal des décisions porte le détail", any("3 non-remises définitives sur 25 envois" in (d.get("detail") or "") for d in dec),
          [d.get("detail") for d in dec[:2]])
