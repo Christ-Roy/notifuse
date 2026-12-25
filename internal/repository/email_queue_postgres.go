@@ -154,6 +154,10 @@ func (r *EmailQueueRepository) EnqueueTx(ctx context.Context, tx *sql.Tx, worksp
 		)
 	}
 
+	// Veridian fork (25/12/2026, V101) : une étape d'automatisation déjà vivante en file pour ce contact n'entre pas une
+	// seconde fois (index unique partiel). Le doublon est ignoré, jamais une erreur qui ferait rejouer l'étape.
+	insertBuilder = insertBuilder.Suffix("ON CONFLICT DO NOTHING")
+
 	query, args, err := insertBuilder.ToSql()
 	if err != nil {
 		return fmt.Errorf("failed to build query: %w", err)
@@ -629,12 +633,15 @@ const pauseBySourceSQL = `
 	  AND status IN ('pending', 'failed')
 `
 
+// Veridian fork (25/12/2026) : une reprise ne remet JAMAIS en marche un jumeau mis de côté (doublon_deux_copies, V101 et
+// rustine) : il partirait en double, et l'index V101 ferait échouer toute la reprise.
 const resumeBySourceSQL = `
 	UPDATE email_queue
 	SET status = 'pending', next_retry_at = NULL, updated_at = NOW(),
 	    defer_reason = NULL, defer_detail = NULL, defer_profile = NULL
 	WHERE source_type = $1 AND source_id = $2
 	  AND status = 'paused'
+	  AND defer_reason IS DISTINCT FROM 'doublon_deux_copies'
 `
 
 const deleteBySourceSQL = `

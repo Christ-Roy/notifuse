@@ -105,6 +105,9 @@ func (s *AutomationScheduler) run(ctx context.Context) {
 }
 
 func (s *AutomationScheduler) processBatch(ctx context.Context) {
+	if !s.veridianLeads() { // Veridian : seul le chef ordonnance (veridian_automation_scheduler_leader.go)
+		return
+	}
 	startTime := time.Now()
 
 	processed, err := s.executor.ProcessBatch(ctx, s.batchSize)

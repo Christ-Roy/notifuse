@@ -103,3 +103,10 @@ func TestRegister_LotTropLong(t *testing.T) {
 		}
 	}
 }
+
+// V101 appartient au lot Doublons (25/12/2026, ordonnanceur à deux copies).
+func TestReserved_V101Doublons(t *testing.T) {
+	if Reserved[101] != "Doublons" {
+		t.Fatalf("V101 : lot %q, attendu Doublons", Reserved[101])
+	}
+}

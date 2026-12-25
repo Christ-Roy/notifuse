@@ -1122,3 +1122,25 @@ func TestFetchPendingFairQuery_IsBoundedByThePool(t *testing.T) {
 	assert.NotContains(t, fetchPendingFairQuery, "SELECT DISTINCT", "les séquences se listent par l'index, jamais par un parcours de la table")
 	assert.Contains(t, fetchPendingFairQuery, "q.source_id > s.source_id ORDER BY q.source_id LIMIT 1", "saut de séquence en séquence")
 }
+
+// V101 (25/12/2026) : l'insertion en file ignore un doublon (même étape, même contact) au lieu d'échouer, ce qui ferait
+// rejouer l'étape. Sans le suffixe, le mock ne reconnaît pas la requête et l'essai tombe.
+func TestEmailQueueRepository_EnqueueTx_IgnoreLeDoublon(t *testing.T) {
+	db, mock, cleanup := testutil.SetupMockDB(t)
+	defer cleanup()
+	repo := NewEmailQueueRepositoryWithDB(db)
+	mock.ExpectBegin()
+	tx, err := db.Begin()
+	require.NoError(t, err)
+	mock.ExpectExec(`LOCK TABLE email_queue IN ROW EXCLUSIVE MODE`).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec(`INSERT INTO email_queue .+ ON CONFLICT DO NOTHING`).WillReturnResult(sqlmock.NewResult(0, 0))
+	entry := &domain.EmailQueueEntry{SourceType: domain.EmailQueueSourceAutomation, SourceID: "seq", IntegrationID: "integ",
+		ProviderKind: "smtp", ContactEmail: "a@x.fr", MessageID: "m1", TemplateID: "tpl", NodeID: "j0"}
+	require.NoError(t, repo.EnqueueTx(context.Background(), tx, "ws", []*domain.EmailQueueEntry{entry}))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Une reprise de séquence ne remet pas en marche les jumeaux mis de côté (25/12/2026) : ils partiraient en double.
+func TestResumeBySourceSQL_LaisseLesJumeauxDeCote(t *testing.T) {
+	assert.Contains(t, resumeBySourceSQL, "defer_reason IS DISTINCT FROM 'doublon_deux_copies'")
+}

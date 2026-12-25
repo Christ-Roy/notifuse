@@ -420,3 +420,16 @@ func TestAutomationScheduler_PausedAutomationsNotProcessed(t *testing.T) {
 	// Test passes if no contacts are processed (empty result from scheduler query)
 	// The key behavior is that the SQL query itself filters out paused automations
 }
+
+// Veridian (25/12/2026) : une copie qui ne mène pas ne demande aucun contact à faire avancer (voir aussi
+// veridian_automation_scheduler_leader_test.go, deux copies et relève).
+func TestAutomationScheduler_ProcessBatch_CopieQuiNeMenePas(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockAutomationRepository(ctrl)
+	repo.EXPECT().GetScheduledContactAutomationsGlobal(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+	log := setupMockLogger(ctrl)
+	s := NewAutomationScheduler(&AutomationExecutor{automationRepo: repo, logger: log}, log, time.Minute, 10)
+	s.VeridianFollowLeader(func() bool { return false })
+	t.Cleanup(func() { s.VeridianFollowLeader(nil) })
+	s.processBatch(context.Background())
+}

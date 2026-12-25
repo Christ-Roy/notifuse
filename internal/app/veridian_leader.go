@@ -6,8 +6,8 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/leader"
 )
 
-// veridianFollowLeader (VER-270, deux exemplaires en prod) : l'envoi, la relève IMAP, la livraison des webhooks et le
-// renouvellement du certificat du relais ne tournent que sur l'exemplaire qui mène (internal/veridian/leader). Le HTTP, le
+// veridianFollowLeader (VER-270, deux exemplaires en prod) : l'envoi, la relève IMAP, la livraison des webhooks, le
+// renouvellement du certificat du relais et l'ordonnanceur des automatisations ne tournent que sur l'exemplaire qui mène (internal/veridian/leader). Le HTTP, le
 // relais SMTP, l'IMAP et le MX des boîtes restent servis par tous. Appelé avant le démarrage des workers : tant que
 // l'élection n'a pas tranché, aucun exemplaire ne prend d'entrée (au plus un leader, jamais deux).
 func (a *App) veridianFollowLeader() leader.Gate {
@@ -27,6 +27,10 @@ func (a *App) veridianFollowLeader() leader.Gate {
 	}
 	if a.veridianRelayCertManager != nil {
 		a.veridianRelayCertManager.FollowLeader(g.Leads)
+	}
+	// 25/12/2026 : l'ordonnanceur des automatisations aussi (il mettait chaque mail en file une fois par copie).
+	if a.automationScheduler != nil {
+		a.automationScheduler.VeridianFollowLeader(g.Leads)
 	}
 	a.veridianLeaderGate = g
 	if e, ok := g.(*leader.Elector); ok {

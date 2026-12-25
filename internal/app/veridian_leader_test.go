@@ -2,9 +2,11 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/veridian/leader"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
@@ -15,4 +17,13 @@ func TestVeridianFollowLeader_SansBaseMeneToujours(t *testing.T) {
 	g := a.veridianFollowLeader()
 	_, always := g.(leader.Always)
 	assert.True(t, always)
+}
+
+// 25/12/2026 : l'ordonnanceur des automatisations est branché sur l'élection, comme l'envoi (doublons à deux copies).
+func TestVeridianFollowLeader_BrancheLOrdonnanceurDesAutomatisations(t *testing.T) {
+	sched := service.NewAutomationScheduler(nil, logger.NewLoggerWithLevel("disabled"), time.Minute, 10)
+	a := &App{veridianState: veridianState{veridianMockDB: true}, logger: logger.NewLoggerWithLevel("disabled"), automationScheduler: sched}
+	a.veridianFollowLeader()
+	t.Cleanup(func() { sched.VeridianFollowLeader(nil) })
+	assert.True(t, sched.VeridianFollowsLeader())
 }
