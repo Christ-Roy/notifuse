@@ -224,3 +224,28 @@ func TestClickHouse_SendingView(t *testing.T) {
 		assert.False(t, Decide(v, now, 30*24*time.Hour).Admitted, "vue vide ou verdict autre que « existe » : le contact attend (%q)", body)
 	}
 }
+
+// Allumée sans espace : éteinte, comme l'arrêt automatique (fiche 118), même si le reste est illisible (infra, 25/12/2026).
+func TestBuild_OnWithoutSpaceStaysOff(t *testing.T) {
+	for name, env := range map[string]map[string]string{
+		"source lisible":     {envMode: "on", envCHURL: "http://ch", envCHUser: "adresses_ro"},
+		"liste vide":         {envMode: "on", envWorkspaces: " , ", envCHURL: "http://ch", envCHUser: "adresses_ro"},
+		"source sans compte": {envMode: "on", envCHURL: "http://ch"},
+		"âge illisible":      {envMode: "on", envMaxAge: "0", envCHURL: "http://ch", envCHUser: "u"},
+	} {
+		cfg, err := ConfigFromEnv(envOf(env))
+		assert.Nil(t, Build(cfg, err), name)
+	}
+}
+
+// Configuration illisible avec une liste d'espaces lue : seuls ces espaces sont retenus, jamais un espace client.
+func TestBuild_BrokenConfigKeepsItsScope(t *testing.T) {
+	cfg, err := ConfigFromEnv(envOf(map[string]string{envMode: "on", envWorkspaces: "robertbrunon", envCHURL: "http://ch"}))
+	require.Error(t, err)
+	c := Build(cfg, err)
+	require.NotNil(t, c)
+	assert.True(t, c.Applies("robertbrunon"))
+	assert.False(t, c.Applies("greenbeamcraft"), "un espace client n'est jamais retenu par une variable mal écrite")
+	_, aErr := c.Admit(context.Background(), "a@b.fr")
+	assert.Error(t, aErr, "dans l'espace visé, rien ne part")
+}

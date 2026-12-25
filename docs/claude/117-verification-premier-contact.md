@@ -76,6 +76,20 @@ l'import. Le seul endroit par où tout passe est le worker.
   Avant d'allumer la prod, l'infra choisit : une règle de sortie pour Notifuse (le chart le permet, `sorties`, mais
   toute règle de sortie ferme le reste par défaut) ou une exception du pare-feu de rise pour ce port.
 
+## En production (25/12/2026, feu vert de l'infra)
+
+- Allumée sur `robertbrunon` SEUL : `VERIDIAN_VERIFICATION_GATE=on`, `VERIDIAN_VERIFICATION_WORKSPACES=robertbrunon`
+  (`deploy/k8s/valeurs-prod.yaml`), vue d'envoi lue par `adresses_ro`.
+- **Allumée sans espace, elle reste éteinte** et le journalise, comme l'arrêt automatique (118), même si le reste de la
+  configuration est illisible (`TestBuild_OnWithoutSpaceStaysOff`). Configuration illisible AVEC une liste lue : seuls
+  les espaces listés sont retenus, jamais un espace client (`TestBuild_BrokenConfigKeepsItsScope`). Mode illisible
+  (liste non lue) : fermée partout.
+- **Les transactionnels n'y passent jamais.** L'API transactionnelle (formulaires, factures, connexions, alertes) part par
+  `EmailService.SendEmailForTemplate`, sans la file d'envoi ; la porte n'est appelée que par le pipeline de la file, et
+  n'y lit que `automation` et `broadcast`. Garde : `queue/veridian_verification_gate_portee_test.go` (sources, et lecture
+  du code : le transactionnel ne touche pas la file, la porte n'a qu'un appelant). Vu tomber sur 4 mutants.
+- Un verdict « indice favorable » (ODH, sortie classée chez Spamhaus) n'est PAS admis : seul `existe` passe.
+
 ## Avant la prod (décision de l'infra)
 
 - Périmètre : `robertbrunon` seul, ou `*`. Avec `*`, le premier mail d'une séquence de bienvenue d'un client (inscrit

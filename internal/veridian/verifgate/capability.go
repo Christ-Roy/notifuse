@@ -15,10 +15,19 @@ import (
 // si la liste des espaces est elle-même illisible).
 func Build(cfg Config, cfgErr error) *Checker {
 	if cfgErr != nil {
-		return &Checker{Cfg: Config{Enabled: true, AllSpaces: true}, Source: brokenSource{err: cfgErr}}
+		if cfg.Enabled && noSpace(cfg) {
+			return nil // allumée sans espace : éteinte, même si le reste de la configuration est illisible
+		}
+		scope := Config{Enabled: true, AllSpaces: true} // mode illisible : la liste des espaces n'a pas été lue
+		if cfg.Enabled {
+			// Mode lu, liste des espaces lue : seuls les espaces visés sont retenus (aucun espace client par
+			// accident quand la porte ne vise que robertbrunon et qu'une autre variable est mal écrite).
+			scope = Config{Enabled: true, AllSpaces: cfg.AllSpaces, Workspaces: cfg.Workspaces, Prefixes: cfg.Prefixes}
+		}
+		return &Checker{Cfg: scope, Source: brokenSource{err: cfgErr}}
 	}
-	if !cfg.Enabled {
-		return nil
+	if !cfg.Enabled || noSpace(cfg) {
+		return nil // éteinte, ou allumée sans aucun espace : éteinte (comme l'arrêt automatique, fiche 118)
 	}
 	return &Checker{Cfg: cfg, Source: ClickHouse{URL: cfg.CHURL, User: cfg.CHUser, Password: cfg.CHPassword,
 		Table: cfg.CHTable, Client: &http.Client{Timeout: 5 * time.Second}}}
@@ -30,6 +39,11 @@ func init() {
 		c := Build(cfg, err)
 		if c == nil {
 			queue.SetVeridianVerificationChecker(nil)
+			if cfg.Enabled && noSpace(cfg) {
+				if lg := h.Logger(); lg != nil {
+					lg.Warn("Porte de vérification : VERIDIAN_VERIFICATION_GATE=on sans VERIDIAN_VERIFICATION_WORKSPACES, la porte reste éteinte")
+				}
+			}
 			return nil
 		}
 		queue.SetVeridianVerificationChecker(c)
@@ -45,6 +59,11 @@ func init() {
 		}
 		return nil
 	}})
+}
+
+// noSpace : la porte ne vise aucun espace (liste vide, sans « * » ni préfixe).
+func noSpace(c Config) bool {
+	return !c.AllSpaces && len(c.Workspaces) == 0 && len(c.Prefixes) == 0
 }
 
 func describe(c Config) string {

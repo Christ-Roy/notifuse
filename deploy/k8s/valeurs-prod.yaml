@@ -86,9 +86,12 @@ composants:
       VERIDIAN_AUTOPAUSE_WORKSPACES: robertbrunon
       VERIDIAN_AUTOPAUSE_MIN_SENT: "25"
       VERIDIAN_AUTOPAUSE_MAX_RATE_PCT: "5"
-      # Fiche 117, PRÉPARÉE ÉTEINTE (infra, 25/12/2026) : lecture de la vue d'envoi ODH par adresses_ro. La porte ne
-      # s'allume qu'avec VERIDIAN_VERIFICATION_GATE=on et VERIDIAN_VERIFICATION_WORKSPACES=robertbrunon, quand ODH aura
-      # des verdicts : vue vide aujourd'hui, plus aucun premier contact ne partirait.
+      # Fiche 117, ALLUMÉE sur robertbrunon seul (feu vert de l'infra, 25/12/2026, premiers verdicts dans la vue) :
+      # un premier contact commercial (séquence, campagne) ne part qu'avec un verdict « existe » de moins de 30 jours
+      # dans la vue d'envoi ODH, lue par adresses_ro. Les transactionnels ne passent jamais par cette porte. Sans
+      # espace, la porte reste éteinte.
+      VERIDIAN_VERIFICATION_GATE: "on"
+      VERIDIAN_VERIFICATION_WORKSPACES: robertbrunon
       VERIDIAN_VERIFICATION_CH_URL: http://100.96.29.49:28123
       VERIDIAN_VERIFICATION_CH_USER: adresses_ro
     envSecret:
