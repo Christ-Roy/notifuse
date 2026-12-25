@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { App } from 'antd'
-import { WorkspaceMembers } from './WorkspaceMembers'
+import { WorkspaceMembers, type MemberWithHubName } from './WorkspaceMembers'
 import type { WorkspaceMember } from '../../services/api/types'
 
 vi.mock('../../services/api/workspace', () => ({
@@ -16,7 +16,7 @@ vi.mock('../../services/api/veridian', () => ({
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 
-const member = (user_id: string, email: string, name?: string): WorkspaceMember => ({
+const member = (user_id: string, email: string, name?: string): MemberWithHubName => ({
   user_id,
   workspace_id: 'ws1',
   role: 'member',
@@ -28,7 +28,7 @@ const member = (user_id: string, email: string, name?: string): WorkspaceMember 
   permissions: {} as WorkspaceMember['permissions']
 })
 
-function renderMembers(members: WorkspaceMember[]) {
+function renderMembers(members: MemberWithHubName[]) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>

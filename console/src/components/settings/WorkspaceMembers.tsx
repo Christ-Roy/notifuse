@@ -23,6 +23,10 @@ import { faRefresh, faUserCog } from '@fortawesome/free-solid-svg-icons'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { WorkspaceMember, UserPermissions } from '../../services/api/types'
+
+// Un membre tel que le rend GET /api/workspaces.members, enrobé par internal/veridian/nomsmembres : le nom poussé par le
+// Hub (users.name, CONTRAT-HUB §3.8), vide si le compte n'en a pas (25/12/2026).
+export type MemberWithHubName = WorkspaceMember & { name?: string }
 import { workspaceService } from '../../services/api/workspace'
 import { ApiError } from '../../services/api/client'
 import { veridianApi, type VeridianModeResponse } from '../../services/api/veridian'
@@ -119,7 +123,7 @@ export function WorkspaceMembers({
       title: t`Member`,
       dataIndex: 'email',
       key: 'email',
-      render: (email: string, record: WorkspaceMember) => {
+      render: (email: string, record: MemberWithHubName) => {
         const name = record.name?.trim()
         if (!name) return <Text className="break-all">{email}</Text>
         return (
