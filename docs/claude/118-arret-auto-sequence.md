@@ -1,7 +1,7 @@
 # 118. Une séquence commerciale s'arrête seule au-delà de 5 % de non-remises (24/12/2026)
 
-Demande de l'infra, relayée par Prospection, même chantier que la fiche 117. **En service en staging seulement** ; la
-prod attend le feu vert de l'infra (`VERIDIAN_AUTOPAUSE` absent = éteint).
+Demande de l'infra, relayée par Prospection, même chantier que la fiche 117. **En service en prod sur robertbrunon seul depuis le 25/12**
+(décision de l'infra) ; ailleurs `VERIDIAN_AUTOPAUSE` absent = éteint.
 
 ## Pourquoi
 
@@ -22,7 +22,12 @@ politique (cause ci-dessous). Avec cet arrêt, la séquence se coupait vers le 2
   a 20 envois devant elle avant d'être réévaluée.
 - **Fusible** : une lecture en échec laisse passer (journal « évaluation impossible »). Une séquence saine est relue au
   plus une fois par minute et par exemplaire.
-- Réglages : `VERIDIAN_AUTOPAUSE=on|off`, `VERIDIAN_AUTOPAUSE_MIN_SENT` (20), `VERIDIAN_AUTOPAUSE_MAX_RATE_PCT` (5).
+- Réglages : `VERIDIAN_AUTOPAUSE=on|off`, `VERIDIAN_AUTOPAUSE_WORKSPACES` (ids, préfixes `x*` ou `*` ; allumé sans espace,
+  l'arrêt reste éteint et le journalise), `VERIDIAN_AUTOPAUSE_MIN_SENT` (20), `VERIDIAN_AUTOPAUSE_MAX_RATE_PCT` (5).
+- **Prod (décision de l'infra, 25/12/2026)** : allumé sur **robertbrunon seul**, 5 %, plancher de 25 envois. Un espace de
+  client ne s'y ajoute qu'avec Robert ; pour eux, une alerte sans blocage reste à proposer. Staging : `apessai*` (l'essai).
+  Preuve d'allumage : la ligne « Arrêt automatique des séquences commerciales en service » porte `workspaces`,
+  `min_sent` et `max_rate_pct`.
 
 ## Où ça se voit
 

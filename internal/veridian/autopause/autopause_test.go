@@ -29,10 +29,10 @@ func TestConfigFromEnv(t *testing.T) {
 	c, err := ConfigFromEnv(get(nil))
 	require.NoError(t, err)
 	assert.False(t, c.Enabled)
-	c, err = ConfigFromEnv(get(map[string]string{envMode: "on", envMinSent: "30", envMaxPct: "2,5"}))
+	c, err = ConfigFromEnv(get(map[string]string{envMode: "on", envSpaces: "robertbrunon", envMinSent: "30", envMaxPct: "2,5"}))
 	require.NoError(t, err)
-	assert.Equal(t, Config{Enabled: true, MinSent: 30, MaxRate: 0.025}, c)
-	for _, m := range []map[string]string{{envMode: "oui"}, {envMode: "on", envMinSent: "0"}, {envMode: "on", envMaxPct: "100"}} {
+	assert.Equal(t, Config{Enabled: true, MinSent: 30, MaxRate: 0.025, Workspaces: map[string]bool{"robertbrunon": true}}, c)
+	for _, m := range []map[string]string{{envMode: "oui"}, {envMode: "on", envSpaces: "*", envMinSent: "0"}, {envMode: "on", envSpaces: "*", envMaxPct: "100"}} {
 		_, err := ConfigFromEnv(get(m))
 		assert.Error(t, err, m)
 	}
@@ -74,7 +74,7 @@ func breaker(t *testing.T) (*Breaker, sqlmock.Sqlmock, *fakeAutos, *fakeQueue) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	a, q := &fakeAutos{status: domain.AutomationStatusLive}, &fakeQueue{}
-	return &Breaker{Cfg: Config{Enabled: true, MinSent: 20, MaxRate: 0.05}, WS: oneDB{db}, Automations: a, Queue: q,
+	return &Breaker{Cfg: Config{Enabled: true, MinSent: 20, MaxRate: 0.05, AllSpaces: true}, WS: oneDB{db}, Automations: a, Queue: q,
 		Now: func() time.Time { return now }}, mock, a, q
 }
 
@@ -156,4 +156,32 @@ func TestCountSQL_DefinitiveRejects(t *testing.T) {
 	assert.Contains(t, countSQL, "status_info ILIKE '%relay access%'")
 	assert.Contains(t, countSQL, "NOT IN ('SoftBounce', 'PolicyBounce')")
 	assert.Contains(t, countSQL, "sent_at > $2", "le compte repart de la dernière coupure")
+}
+
+// Décision de l'infra (25/12/2026) : robertbrunon seul. Allumé sans espace, l'arrêt reste éteint et le dit ;
+// un espace hors liste n'est jamais coupé, même au-delà du seuil.
+func TestConfig_WorkspaceScope(t *testing.T) {
+	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	c, err := ConfigFromEnv(get(map[string]string{envMode: "on"}))
+	assert.Error(t, err, "allumé sans espace")
+	assert.False(t, c.Enabled)
+	c, err = ConfigFromEnv(get(map[string]string{envMode: "on", envSpaces: " robertbrunon , apessai* "}))
+	require.NoError(t, err)
+	assert.True(t, c.Covers("robertbrunon"))
+	assert.True(t, c.Covers("apessai8174603"))
+	assert.False(t, c.Covers("guilhemjacquet"), "un espace client n'est pas couvert")
+	assert.False(t, c.Covers(""))
+	assert.Equal(t, "robertbrunon,apessai*", c.Scope())
+	c, err = ConfigFromEnv(get(map[string]string{envMode: "on", envSpaces: "*"}))
+	require.NoError(t, err)
+	assert.True(t, c.Covers("guilhemjacquet"))
+}
+
+func TestBreaker_OutOfScopeWorkspaceIsNeverPaused(t *testing.T) {
+	b, mock, _, _ := breaker(t)
+	b.Cfg.AllSpaces, b.Cfg.Workspaces = false, map[string]bool{"robertbrunon": true}
+	paused, _, err := b.Evaluate(context.Background(), "guilhemjacquet", "seq")
+	assert.NoError(t, err)
+	assert.False(t, paused)
+	assert.NoError(t, mock.ExpectationsWereMet(), "aucune lecture pour un espace hors liste")
 }

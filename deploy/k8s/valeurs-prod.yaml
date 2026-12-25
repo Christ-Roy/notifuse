@@ -77,6 +77,12 @@ composants:
       # Tailnet : bastion et app-01 autorisés pour les intégrations IMAP et SMTP seulement (fiche 67). À recaler.
       NOTIFUSE_TRUSTED_INTERNAL_HOSTS: 100.108.136.89,100.81.160.83
       VERIDIAN_OIDC_ISSUER: https://app.veridian.site/oidc
+      # Fiche 118, décision de l'infra du 25/12/2026 : arrêt automatique d'une séquence commerciale au-delà de 5 % de
+      # non-remises définitives après 25 envois, sur robertbrunon SEUL. Un espace de client ne s'y ajoute qu'avec Robert.
+      VERIDIAN_AUTOPAUSE: "on"
+      VERIDIAN_AUTOPAUSE_WORKSPACES: robertbrunon
+      VERIDIAN_AUTOPAUSE_MIN_SENT: "25"
+      VERIDIAN_AUTOPAUSE_MAX_RATE_PCT: "5"
     envSecret:
       # Nom de la clé de l'environnement à gauche, clé du Secret à droite (les clés gardent le nom de la Variable Nomad).
       SECRET_KEY: { secret: notifuse-app, cle: NOTIFUSE_SECRET_KEY }

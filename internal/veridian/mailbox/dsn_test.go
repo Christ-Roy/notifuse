@@ -73,4 +73,3 @@ func TestDecodeDSN_KeepsRemoteAndReportingMTA(t *testing.T) {
 		t.Fatalf("fournisseur %q", d.Provider)
 	}
 }
-

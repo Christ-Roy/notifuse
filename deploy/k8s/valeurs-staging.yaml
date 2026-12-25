@@ -78,6 +78,8 @@ composants:
       VERIDIAN_VERIFICATION_CH_USER: notifuse_verif
       # Fiche 118 : une séquence commerciale se met en pause seule au-delà de 5 % de non-remises après 20 envois.
       VERIDIAN_AUTOPAUSE: "on"
+      # Espaces couverts (25/12) : les espaces jetables de l'essai scripts/e2e/autopause.py.
+      VERIDIAN_AUTOPAUSE_WORKSPACES: "apessai*"
     envSecret:
       SECRET_KEY: { secret: notifuse-staging-app, cle: NOTIFUSE_SECRET_KEY }
       ROOT_EMAIL: { secret: notifuse-staging-app, cle: NOTIFUSE_ROOT_EMAIL }

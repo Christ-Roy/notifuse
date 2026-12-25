@@ -171,10 +171,10 @@ func TestVeridianRelayOriginFrom_ProdReportsAreRecipientServers(t *testing.T) {
 // serveur du destinataire.
 func TestVeridianRelayOriginFrom_OurRelays(t *testing.T) {
 	for _, c := range [][2]string{
-		{"smtp.messagerie-nord-776.fr", "smtp.messagerie-nord-776.fr."},             // le relais se refuse à lui-même
+		{"smtp.messagerie-nord-776.fr", "smtp.messagerie-nord-776.fr."},                        // le relais se refuse à lui-même
 		{"smtp.contact.animal-services-distribution.fr", "mx.animal-services-distribution.fr"}, // même domaine que le rapporteur
-		{"mail.lamaisondelaplomberie.com", "smtp.agence-veridian.fr"},                   // relais SMTP d'un profil de l'espace
-		{"mail.lamaisondelaplomberie.com", "relay.veridian.site (51.210.7.44)"},         // relais d'infrastructure
+		{"mail.lamaisondelaplomberie.com", "smtp.agence-veridian.fr"},                          // relais SMTP d'un profil de l'espace
+		{"mail.lamaisondelaplomberie.com", "relay.veridian.site (51.210.7.44)"},                // relais d'infrastructure
 	} {
 		if got := VeridianRelayOriginFrom(c[1], c[0], prodSMTPHosts); got != VeridianRelayOriginOurs {
 			t.Errorf("Reporting-MTA %q, Remote-MTA %q : attendu notre relais, obtenu %q", c[0], c[1], got)

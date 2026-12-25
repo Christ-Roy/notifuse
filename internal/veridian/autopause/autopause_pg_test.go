@@ -71,7 +71,7 @@ func TestBreaker_RealSchemaCountsAndRearms(t *testing.T) {
 	ins("mou", "SoftBounce", "Bounce 4.2.2 mailbox full", true)
 	ins("politique", "PolicyBounce", "Bounce 5.7.1 rejected by rspamd", false)
 
-	b := &Breaker{Cfg: Config{Enabled: true, MinSent: 20, MaxRate: 0.05}, WS: oneDB{db},
+	b := &Breaker{Cfg: Config{Enabled: true, MinSent: 20, MaxRate: 0.05, AllSpaces: true}, WS: oneDB{db},
 		Automations: &fakeAutos{status: "live"}, Queue: &fakeQueue{}, TTL: time.Nanosecond}
 	paused, detail, err := b.Evaluate(context.Background(), "ws", "seq")
 	require.NoError(t, err)

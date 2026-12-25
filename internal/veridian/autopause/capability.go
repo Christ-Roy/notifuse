@@ -37,7 +37,7 @@ func init() {
 		}
 		queue.SetVeridianAutoPauseChecker(b)
 		if lg := h.Logger(); lg != nil {
-			lg.WithFields(map[string]interface{}{"min_sent": cfg.MinSent, "max_rate_pct": 100 * cfg.MaxRate}).
+			lg.WithFields(map[string]interface{}{"min_sent": cfg.MinSent, "max_rate_pct": 100 * cfg.MaxRate, "workspaces": cfg.Scope()}).
 				Info("Arrêt automatique des séquences commerciales en service")
 		}
 		return nil

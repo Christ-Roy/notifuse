@@ -19,6 +19,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,12 +34,48 @@ type Config struct {
 	Enabled bool
 	MinSent int
 	MaxRate float64 // 0.05 = 5 %
+	// Espaces couverts (VERIDIAN_AUTOPAUSE_WORKSPACES : ids, préfixes « x* », ou « * »). Allumé sans espace : erreur.
+	// Décision de l'infra (25/12/2026) : robertbrunon seul en prod ; chez un client, une pause automatique se décide
+	// avec Robert.
+	Workspaces map[string]bool
+	Prefixes   []string
+	AllSpaces  bool
+}
+
+// Scope : les espaces couverts, lisibles (« * », ids triés, préfixes en « x* »).
+func (c Config) Scope() string {
+	if c.AllSpaces {
+		return "*"
+	}
+	out := make([]string, 0, len(c.Workspaces)+len(c.Prefixes))
+	for id := range c.Workspaces {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	for _, p := range c.Prefixes {
+		out = append(out, p+"*")
+	}
+	return strings.Join(out, ",")
+}
+
+// Covers : l'espace est-il couvert par l'arrêt automatique ?
+func (c Config) Covers(workspaceID string) bool {
+	if c.AllSpaces || c.Workspaces[workspaceID] {
+		return true
+	}
+	for _, p := range c.Prefixes {
+		if p != "" && strings.HasPrefix(workspaceID, p) {
+			return true
+		}
+	}
+	return false
 }
 
 const (
 	envMode    = "VERIDIAN_AUTOPAUSE"              // on | off (défaut off)
 	envMinSent = "VERIDIAN_AUTOPAUSE_MIN_SENT"     // défaut 20
 	envMaxPct  = "VERIDIAN_AUTOPAUSE_MAX_RATE_PCT" // défaut 5
+	envSpaces  = "VERIDIAN_AUTOPAUSE_WORKSPACES"   // ids séparés par des virgules, préfixes « x* », ou « * »
 )
 
 // ConfigFromEnv lit la configuration ; une valeur illisible rend une erreur (le module reste éteint et le dit).
@@ -54,6 +91,23 @@ func ConfigFromEnv(get func(string) string) (Config, error) {
 		c.Enabled = true
 	default:
 		return c, fmt.Errorf("%s illisible : %q (on ou off)", envMode, get(envMode))
+	}
+	for _, id := range strings.Split(get(envSpaces), ",") {
+		switch id = strings.TrimSpace(id); {
+		case id == "*":
+			c.AllSpaces = true
+		case strings.HasSuffix(id, "*"):
+			c.Prefixes = append(c.Prefixes, strings.TrimSuffix(id, "*"))
+		case id != "":
+			if c.Workspaces == nil {
+				c.Workspaces = map[string]bool{}
+			}
+			c.Workspaces[id] = true
+		}
+	}
+	if !c.AllSpaces && len(c.Workspaces) == 0 && len(c.Prefixes) == 0 {
+		c.Enabled = false
+		return c, fmt.Errorf("%s=on sans %s : aucun espace couvert, l'arrêt automatique reste éteint", envMode, envSpaces)
 	}
 	if raw := strings.TrimSpace(get(envMinSent)); raw != "" {
 		n, err := strconv.Atoi(raw)
@@ -127,7 +181,7 @@ const recordSQL = `INSERT INTO veridian_automation_autopause (automation_id, cou
 
 // Evaluate : (true, détail) si la séquence vient d'être mise en pause ici ; (false, "") sinon.
 func (b *Breaker) Evaluate(ctx context.Context, workspaceID, automationID string) (bool, string, error) {
-	if b == nil || !b.Cfg.Enabled || workspaceID == "" || automationID == "" {
+	if b == nil || !b.Cfg.Enabled || workspaceID == "" || automationID == "" || !b.Cfg.Covers(workspaceID) {
 		return false, "", nil
 	}
 	key := workspaceID + "\x00" + automationID
