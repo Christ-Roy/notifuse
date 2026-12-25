@@ -83,6 +83,11 @@ composants:
       VERIDIAN_AUTOPAUSE_WORKSPACES: robertbrunon
       VERIDIAN_AUTOPAUSE_MIN_SENT: "25"
       VERIDIAN_AUTOPAUSE_MAX_RATE_PCT: "5"
+      # Fiche 117, PRÉPARÉE ÉTEINTE (infra, 25/12/2026) : lecture de la vue d'envoi ODH par adresses_ro. La porte ne
+      # s'allume qu'avec VERIDIAN_VERIFICATION_GATE=on et VERIDIAN_VERIFICATION_WORKSPACES=robertbrunon, quand ODH aura
+      # des verdicts : vue vide aujourd'hui, plus aucun premier contact ne partirait.
+      VERIDIAN_VERIFICATION_CH_URL: http://100.96.29.49:28123
+      VERIDIAN_VERIFICATION_CH_USER: adresses_ro
     envSecret:
       # Nom de la clé de l'environnement à gauche, clé du Secret à droite (les clés gardent le nom de la Variable Nomad).
       SECRET_KEY: { secret: notifuse-app, cle: NOTIFUSE_SECRET_KEY }
@@ -104,6 +109,7 @@ composants:
       HUB_MAIL_CLIENT_ID: { secret: notifuse-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_ID, facultatif: true }
       HUB_MAIL_CLIENT_SECRET: { secret: notifuse-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_SECRET, facultatif: true }
       CLASSIFIEUR_TOKEN: { secret: notifuse-app, cle: CLASSIFIEUR_TOKEN, facultatif: true }
+      VERIDIAN_VERIFICATION_CH_PASSWORD: { secret: notifuse-app, cle: ODH_ADRESSES_RO_PASSWORD, facultatif: true }
     # Certificat de l'AC de pg-saas (aucun secret) : Secret `pg-saas-ca`, clé ca.crt, monté en /ac.
     fichiersSecrets: { /ac: pg-saas-ca }
 

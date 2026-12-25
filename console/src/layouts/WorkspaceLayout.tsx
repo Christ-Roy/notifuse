@@ -763,7 +763,11 @@ export function WorkspaceLayout() {
                 trigger={['click']}
                 placement="bottomRight"
               >
-                <Button type="text" data-testid="user-menu-toggle" title={user?.email}>
+                <Button
+                  type="text"
+                  data-testid="user-menu-toggle"
+                  title={user?.name?.trim() ? `${user.name.trim()} <${user?.email}>` : user?.email}
+                >
                   <Space size="small">
                     <Avatar src={getGravatarUrl(user?.email)} size={24} />
                     {/* Email visible seulement des xl (1200px) : en dessous (tablette, fenetre
@@ -780,7 +784,8 @@ export function WorkspaceLayout() {
                           verticalAlign: 'middle'
                         }}
                       >
-                        {user?.email}
+                        {/* Le nom du Hub d'abord (users.name) ; l'adresse quand le compte n'a pas de nom (25/12/2026). */}
+                        {user?.name?.trim() || user?.email}
                       </span>
                     )}
                     <DownOutlined style={{ fontSize: '10px' }} />

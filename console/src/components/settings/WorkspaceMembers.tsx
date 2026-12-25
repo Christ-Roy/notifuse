@@ -114,11 +114,25 @@ export function WorkspaceMembers({
 
   const columns = [
     {
-      title: t`Email`,
+      // Le nom vient du Hub (users.name, CONTRAT-HUB §3.8) : le nom d'abord, l'adresse en second ; l'adresse seule
+      // quand le nom est vide (25/12/2026).
+      title: t`Member`,
       dataIndex: 'email',
       key: 'email',
-      render: (email: string) => {
-        return <Text className="break-all">{email}</Text>
+      render: (email: string, record: WorkspaceMember) => {
+        const name = record.name?.trim()
+        if (!name) return <Text className="break-all">{email}</Text>
+        return (
+          <div data-testid="member-identity">
+            <Text strong className="break-all">
+              {name}
+            </Text>
+            <br />
+            <Text type="secondary" className="break-all">
+              {email}
+            </Text>
+          </div>
+        )
       }
     },
     {

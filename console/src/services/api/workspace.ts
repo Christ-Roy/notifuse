@@ -676,6 +676,8 @@ export interface WorkspaceMember {
   workspace_id: string
   role: string
   email: string
+  // Nom poussé par le Hub (users.name), ajouté par internal/veridian/nomsmembres ; vide si le compte n'en a pas.
+  name?: string
   type: 'user' | 'api_key'
   created_at: string
   updated_at: string

@@ -4820,7 +4820,6 @@ msgstr "correo electrónico"
 #: src/components/contacts/ExportContactsModal.tsx
 #: src/components/email_builder/ui/tiptap/components/TiptapToolbar.tsx
 #: src/components/messages/MessageHistoryTab.tsx
-#: src/components/settings/WorkspaceMembers.tsx
 #: src/components/timeline/ContactTimeline.tsx
 #: src/pages/ContactsPage.tsx
 #: src/pages/ContactsPage.tsx
@@ -8286,6 +8285,7 @@ msgstr ""
 msgid "Meeting"
 msgstr ""
 
+#: src/components/settings/WorkspaceMembers.tsx
 #: src/components/settings/WorkspaceMembers.tsx
 msgid "Member"
 msgstr ""
