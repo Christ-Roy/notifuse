@@ -19,7 +19,10 @@ composants:
     replicas: 2            # Nomad : count = 2, un exemplaire par zone (spread soft). Le chart pose une PodDisruptionBudget.
     priorite: veridian-prod  # Nomad priority 80. La PriorityClass doit exister dans le cluster.
     placement: { role: app } # Nomad : constraint meta.role = app (nœuds `app`, label veridian.site/role-app)
-    reservation: { mode: auto }   # 24/12 : réserve tenue par le VPA natif (veridian-lib 1.6), en place ; les limites ne bougent pas
+    # 24/12 : réserve tenue par le VPA natif (veridian-lib 1.6), en place ; les limites ne bougent pas. 25/12 (infra) :
+    # plancher et plafond, p99 mesuré 105 Mio (max 117) + 30 % ; sans plancher le VPA était descendu à 74 Mio dans le creux
+    # de Noël. Aucune baisse avant la revue du 15/01.
+    reservation: { mode: auto, min: 144Mi, max: 240Mi }
     ressources:
       cpu: 200m            # Nomad 400 MHz, divisé par 2 selon le contrat
       memoire: 160Mi       # Réservation Nomad (VER-270). Mesure : p99 48 Mio, pic 131 Mio sur 7 j. p95 non relevé ici.
