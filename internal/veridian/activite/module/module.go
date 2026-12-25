@@ -19,7 +19,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/veridian/platform"
 )
 
-// Settings : par variables d'environnement (job deploy/notifuse*.nomad.hcl).
+// Settings : par variables d'environnement (deploy/k8s/valeurs*.yaml).
 type Settings struct {
 	// Enabled : VERIDIAN_ACTIVITE_ENABLED=true. Éteint, les déclencheurs remplissent la file (bornée), rien ne part.
 	Enabled bool

@@ -160,8 +160,6 @@ jobs:
       # Le garde CLI/API/doc vu ROUGE sur chaque sabotage (fiche 111) : un garde jamais vu échouer ne compte pas.
       - name: Garde CLI/API/doc — sabotages
         run: python3 -m unittest scripts/veridian/test_cli_coverage_check.py
-      - name: Plafonds ressources staging
-        run: python3 scripts/ci/check-staging-resources.py
 
   # === Veridian patch — garde-fou « la console boote » (incident 2026-05-22) ===
   # Build la console + analyse statique du dist/ (intégrité des chunks, chunk
@@ -1078,14 +1076,9 @@ jobs:
       NOTIFUSE_E2E_CLIENT_ID: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_ID }}
       NOTIFUSE_E2E_CLIENT_SECRET: ${{ secrets.NOTIFUSE_E2E_STAGING_CLIENT_SECRET }}
       HUB_OAUTH_TOKEN_URL: https://hub.staging.veridian.site/api/oauth/token
-      # === Veridian patch 2026-05-22 — activer les tests E2E hub-sync-resilience ===
-      # STAGING_DB_CONTAINER permet à hub-sync-resilience.spec.ts de faire
-      # `docker exec ... psql` pour forcer last_hub_sync_at = NOW - 73h. Le runner
-      # JIT n'a PAS de démon Docker : le step ci-dessous le dit (warning) et ces
-      # tests se sautent, comme sur l'ancien runner permanent (sans socket Docker).
-      # ⚠️ Migration Nomad : le container n'est plus nommé `notifuse-staging-db`
-      # (Dokploy) mais `db-<alloc_id>` (Nomad). Résolu dynamiquement ci-dessous
-      # (step "Resolve staging DB container") → injecté dans GITHUB_ENV.
+      # hub-sync-resilience : les cas qui vieillissent last_hub_sync_at en base (> 72 h) ne se jouent pas en CI (le runner
+      # JIT n'a ni Docker ni accès à la base de recette ; ils ne se sont jamais joués ici). Ils sont tenus par les tests
+      # unitaires TestVeridianPaywall_HubSyncDead_* (internal/http/middleware). Fin de Nomad, 25/12/2026.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # setup-node AVANT la garde (27/11) : son autotest lance un faux serveur Node ; sans node, il rendait « non abouti » à chaque run.
@@ -1117,24 +1110,6 @@ jobs:
           rc=0; scripts/ci/test-staging-stable.sh || rc=$?
           if [ "$rc" = 2 ]; then echo "::warning::autotest de staging-stable NON ABOUTI sur ce runner (rc 2)"; elif [ "$rc" != 0 ]; then exit "$rc"; fi
           scripts/ci/staging-stable.sh https://notifuse.staging.veridian.site "$EXPECTED_SHA"
-      - name: Resolve staging DB container (Nomad alloc)
-        run: |
-          set -euo pipefail
-          # App et DB partagent l'alloc du group "stack" → même alloc_id.
-          # container app = notifuse-<alloc>, container db = db-<alloc>.
-          APP=$(docker ps --format '{{.Names}}' | grep -E '^notifuse-[0-9a-f-]{36}$' | head -1 || true)
-          if [ -z "$APP" ]; then
-            echo "::warning::container app staging Nomad introuvable — tests hub-sync-resilience seront skip"
-          else
-            ALLOC="${APP#notifuse-}"
-            DB="db-${ALLOC}"
-            if docker inspect "$DB" >/dev/null 2>&1; then
-              echo "STAGING_DB_CONTAINER=${DB}" >> "$GITHUB_ENV"
-              echo "✓ STAGING_DB_CONTAINER=${DB}"
-            else
-              echo "::warning::container db '$DB' introuvable — tests hub-sync-resilience seront skip"
-            fi
-          fi
       - name: Install Playwright
         run: |
           cd tests/e2e-veridian
@@ -1453,8 +1428,7 @@ jobs:
     name: Rollback prod si e2e-prod fail
     needs: [e2e-prod, deploy-prod, build]
     if: failure() && needs.deploy-prod.result == 'success'
-    # ubuntu-latest + SSH-bastion (canon) : le `nomad job revert` tourne sur le
-    # bastion (token in situ), le curl prod est public.
+    # ubuntu-latest : le retour arrière annule le commit de promotion (Argo CD), le curl prod est public.
     runs-on: ubuntu-latest  # gitops-ci-allow-hosted: depot PUBLIC (aucun cout, aucun code de PR n'atteint notre parc), pas besoin du tailnet
     permissions:
       contents: write

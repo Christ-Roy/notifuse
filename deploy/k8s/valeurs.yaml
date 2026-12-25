@@ -1,5 +1,5 @@
 # Notifuse (fork Veridian) : ce qui est commun à la prod et au staging.
-# Traduction de deploy/notifuse.nomad.hcl (prod) et deploy/notifuse-staging.nomad.hcl (staging).
+# Traduction des anciens deploy/notifuse.nomad.hcl (prod) et deploy/notifuse-staging.nomad.hcl (staging), retirés le 25/12/2026.
 # PRÉPARATION : rien ici n'est appliqué. Nomad reste la prod tant que la bascule n'est pas décidée.
 # Secrets : aucune valeur dans ce dossier, les noms sont dans SECRETS.md. Points ouverts : COURRIER.md, BASES.md.
 app: notifuse              # surchargé en staging (notifuse-staging) : app = namespace
