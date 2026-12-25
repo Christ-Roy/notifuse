@@ -174,11 +174,13 @@ def reject(emails, relay=False):
         sql(f"UPDATE message_history SET bounced_at = now(), bounce_type = 'HardBounce', status_info = 'Bounce 5.1.1 smtp; 550 5.1.1 User unknown' WHERE contact_email IN ({lst})")
 
 
+# Le planificateur des automations traite 3 contacts par passe de 40 s (mesuré le 25/12 en staging) : 50 contacts
+# demandent une douzaine de minutes, d'où des attentes de 30 min.
 def run():
     prepare()
     for seq in ("temoin", "coupee"):
         enroll(seq, mails(seq, "a", 25))
-    n = wait(lambda: (lambda t, c: (t, c) if t >= 25 and c >= 25 else None)(sent_count("temoin"), sent_count("coupee")), 600)
+    n = wait(lambda: (lambda t, c: (t, c) if t >= 25 and c >= 25 else None)(sent_count("temoin"), sent_count("coupee")), 1800)
     if not n:
         ex = api("GET", "/api/veridian/queue.explain", workspace_id=WS, group_by="reason")
         why = [(g.get("reason"), g.get("count"), (g.get("detail") or g.get("sample_detail") or "")[:90]) for g in ex.get("groups") or []]
@@ -191,7 +193,7 @@ def run():
     for seq in ("temoin", "coupee"):
         enroll(seq, mails(seq, "b", 10))
 
-    t = wait(lambda: (lambda x: x if x >= 35 else None)(sent_count("temoin")), 600) or sent_count("temoin")
+    t = wait(lambda: (lambda x: x if x >= 35 else None)(sent_count("temoin")), 1800) or sent_count("temoin")
     case("témoin (4 %) : les 10 nouveaux partent, la séquence reste live", t >= 35 and status("temoin") == "live", f"{t} envois, {status('temoin')}")
     st = wait(lambda: (lambda s: s if s == "paused" else None)(status("coupee")), 300) or status("coupee")
     c = sent_count("coupee")
@@ -208,7 +210,7 @@ def run():
 
     api("POST", "/api/automations.activate", {"workspace_id": WS, "automation_id": "coupee"})
     log("séquence coupée relancée par l'opérateur ; le compte repart de la coupure")
-    c = wait(lambda: (lambda x: x if x >= 35 else None)(sent_count("coupee")), 600) or sent_count("coupee")
+    c = wait(lambda: (lambda x: x if x >= 35 else None)(sent_count("coupee")), 1800) or sent_count("coupee")
     case("relancée : réarmée, les 10 en attente partent", c >= 35 and status("coupee") == "live", f"{c} envois, {status('coupee')}")
 
 
