@@ -48,6 +48,19 @@ l'import. Le seul endroit par où tout passe est le worker.
 - Staging : `scripts/e2e/verification-gate.py` (espace jetable, séquence live, puits local, verdicts d'essai écrits dans la vraie
   table ODH avec `source_unit = notifuse-essai-<espace>` puis effacés). Sortie 0/1/2.
 
+## Réseau (mesuré le 25/12)
+
+- ClickHouse d'ODH est en réseau de l'hôte sur rise, à l'écoute de la seule IP tailnet. Le pare-feu de rise (nft, chaîne
+  « conteneurs ») refuse tout conteneur vers l'hôte, sauf trafic admis par une NetworkPolicy. Depuis un pod sur rise :
+  « connection refused » ; depuis un pod d'app-01 : la vue répond. La porte fermait donc tout (`verification_unavailable`),
+  comme voulu.
+- Staging : ligne de sortie ClickHouse (100.96.29.49, 28123) ajoutée à sa liste de sorties, et DNS (53) vers l'extérieur,
+  sans quoi la porte du relais (VER-225) ne joint pas les serveurs de Spamhaus et rien ne part (`relay_unverified`).
+- **Prod : sa NetworkPolicy n'a aucune règle de sortie.** Un exemplaire de prod sur rise (il y en a un) ne joindrait pas
+  ClickHouse ; s'il est le meneur (seul à envoyer, fiche 101), tout premier contact des espaces visés reste en file.
+  Avant d'allumer la prod, l'infra choisit : une règle de sortie pour Notifuse (le chart le permet, `sorties`, mais
+  toute règle de sortie ferme le reste par défaut) ou une exception du pare-feu de rise pour ce port.
+
 ## Avant la prod (décision de l'infra)
 
 - Périmètre : `robertbrunon` seul, ou `*`. Avec `*`, le premier mail d'une séquence de bienvenue d'un client (inscrit

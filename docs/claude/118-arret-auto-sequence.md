@@ -47,3 +47,18 @@ Les 8 lignes déjà écrites gardent leur texte coupé : le compte ci-dessus les
   échec), `autopause_pg_test.go` (vraie base d'espace : compte réel, coupure écrite, réarmement), gate et branchement dans
   `Pre` (`veridian_autopause_gate_test.go`, `veridian_send_pipeline_test.go`), `pkg/veridian_ndr/veridian_unfold_test.go`.
 - Staging : `scripts/e2e/autopause.py` (espace jetable, puits local, rejets écrits comme le fait la chaîne des rebonds).
+
+## Historique en prod (mesuré le 25/12, rien n'est réécrit)
+
+104 refus « Relay access » au texte coupé restent rangés en politique, contacts encore actifs dans leurs listes :
+animalsd 33, greenbeamcraft 27, robertbrunon 26, guilhemjacquet 15 (sur 16 refus de politique), ilumphotos 3. Aucun
+« Relay access denied » complet n'est en politique (VER-220 tient). Le compte de l'arrêt automatique les reprend déjà ;
+le blocage des contacts et le débit par classe (hostinger) ne les voient pas. Reclassement proposé, en attente du feu vert
+(données de clients ; le retour arrière demande aussi de remettre les contacts dans leurs listes, donc les id des lignes
+et des contacts sont relevés avant), par espace :
+
+    UPDATE message_history SET bounce_type = 'HardBounce', bounced_at = COALESCE(bounced_at, updated_at)
+     WHERE bounce_type = 'PolicyBounce'
+       AND (status_info ILIKE '%relay access%' OR status_info ~ '5\.7\.1 <[^>]+>: (Relay)?\s*$');
+
+`bounced_at` posé, le déclencheur de `message_history` passe le contact en `bounced` dans ses listes (chemin natif).
