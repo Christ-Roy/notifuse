@@ -37,15 +37,21 @@ politique (cause ci-dessous). Avec cet arrêt, la séquence se coupait vers le 2
 Le classement savait déjà que « Relay access denied » (5.7.x) est une adresse morte (VER-220,
 `domain/veridian_bounce_relay_denied.go`). Mais `pkg/veridian_ndr` lisait `Diagnostic-Code` ligne par ligne : Postfix
 replie la ligne vers 78 caractères (RFC 3464 suit le pliage de RFC 5322), et avec une adresse longue le texte arrivait en
-« … : Relay access », « … : Relay » ou « … : ». Correctif : `pkg/veridian_ndr/veridian_unfold.go` (`diagnosticField`)
-joint les lignes de continuation, sur le chemin structuré et sur le repli heuristique. Vu rouge sur l'ancien parseur.
-Les 8 lignes déjà écrites gardent leur texte coupé : le compte ci-dessus les reprend par « relay access ».
+« … : Relay access », « … : Relay » ou « … : ».
+
+**Correctif retiré du lot du 25/12 (infra)** : joindre les lignes ferait passer ces refus en rebond dur, donc bloquerait
+le contact, alors que le classement ne sait pas QUEL serveur a refusé. Le même texte peut venir d'un de nos relais (IP
+non autorisée, profil SMTP mal réglé) : un incident chez nous bannirait alors de bons contacts. Préalable exigé :
+`Remote-MTA` porté jusqu'à `domain.BounceInput`, rebond dur seulement si c'est le serveur du destinataire, et un essai
+rouge où le même texte émis par notre relais reste temporaire et sonne. Ce passage n'existe pas encore : la règle VER-220
+en prod (texte non replié) a le même angle mort. L'arrêt automatique compte déjà le texte coupé par « relay access » :
+au pire il met une séquence en pause (sens sûr), il ne bloque aucun contact.
 
 ## Épreuve
 
 - Tests : `autopause_test.go` (seuil, configuration, coupure par le chemin natif, cache, séquence déjà en pause, lecture en
   échec), `autopause_pg_test.go` (vraie base d'espace : compte réel, coupure écrite, réarmement), gate et branchement dans
-  `Pre` (`veridian_autopause_gate_test.go`, `veridian_send_pipeline_test.go`), `pkg/veridian_ndr/veridian_unfold_test.go`.
+  `Pre` (`veridian_autopause_gate_test.go`, `veridian_send_pipeline_test.go`).
 - Staging : `scripts/e2e/autopause.py` (espace jetable, puits local, rejets écrits comme le fait la chaîne des rebonds).
 
 ## Historique en prod (mesuré le 25/12, rien n'est réécrit)
