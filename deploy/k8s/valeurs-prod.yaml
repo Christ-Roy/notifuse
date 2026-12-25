@@ -5,7 +5,7 @@ environnement: prod
 domaine: saas
 image:
   # Plancher : jamais une image plus ancienne que ad1ffe2ba (fiche 119, scripts/ci/check-plancher-version.py).
-  tag: "v62.0-veridian.809d4c94"   # image servie par la prod Nomad le 23/12 00:30Z
+  tag: "v62.0-veridian.446dd22d"   # image servie par la prod Nomad le 23/12 00:30Z
 
 composants:
   notifuse:
