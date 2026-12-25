@@ -4,7 +4,7 @@
 environnement: prod
 domaine: saas
 image:
-  tag: "v62.0-veridian.28d47611"   # image servie par la prod Nomad le 23/12 00:30Z
+  tag: "v62.0-veridian.ad1ffe2b"   # image servie par la prod Nomad le 23/12 00:30Z
 
 composants:
   notifuse:
