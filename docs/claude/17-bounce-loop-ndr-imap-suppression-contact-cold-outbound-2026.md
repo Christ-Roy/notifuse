@@ -119,10 +119,12 @@ la ligne est reportée, jamais envoyée à l'aveugle. Le transactionnel n'est pa
 Portée : un espace. Le blocage d'une adresse morte ENTRE espaces de clients différents est porté par
 la chaîne ODH (retours de campagne, verdicts de rebond), pas par Notifuse.
 
-## Diagnostic replié (24/12/2026, correctif retiré le 25/12)
+## Diagnostic replié (24/12/2026, revenu le 25/12 avec l'origine du refus)
 
 `Diagnostic-Code` peut tenir sur plusieurs lignes (pliage RFC 5322, Postfix replie vers 78 caractères). Le parseur n'en
-lit que la première : « 554 5.7.1 <adresse longue>: Relay access denied » devient « … : Relay access », et reste en refus
-de politique (8 rejets sur 15 de `blogsanimauxj0`). Le correctif (joindre les lignes) est retiré du lot du 25/12 tant que
-le classement ne vérifie pas que le refus vient du serveur du destinataire (`Remote-MTA`) et pas d'un de nos relais :
-fiche 118.
+lisait que la première : « 554 5.7.1 <adresse longue>: Relay access denied » devenait « … : Relay access », et restait en
+refus de politique (8 rejets sur 15 de `blogsanimauxj0`). `pkg/veridian_ndr/veridian_unfold.go` joint les lignes. Retiré
+le matin du 25/12 tant que le classement ne savait pas QUI refusait, il revient une fois l'origine en prod (section
+« Relay access denied » ci-dessus) : un texte replié émis par notre relais reste temporaire et sonne
+(`TestRelayAccessDenied_FoldedRealDSN_ByOurRelayStaysTemporaryAndAlerts`), celui du serveur du destinataire bloque
+l'adresse (`…_ByRecipientServerIsHard`).

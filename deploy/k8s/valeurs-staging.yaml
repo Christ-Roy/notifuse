@@ -122,7 +122,11 @@ composants:
     priorite: veridian-staging
     placement: { noeud: veridian-rise-01 }
     ports: { postgres: 5432 }
-    args: ["-c", "max_connections=300"]   # Nomad : même réglage (DB_MAX_CONNECTIONS doit tenir dans celui de PostgreSQL)
+    # max_connections : même réglage que Nomad (DB_MAX_CONNECTIONS doit tenir dans celui de PostgreSQL).
+    # synchronous_commit=off (infra, 25/12/2026, RECETTE SEULEMENT, jamais la prod) : la base partage le disque de ClickHouse
+    # d'ODH sur rise ; un pic d'écriture a coïncidé avec un disque lent. Perdre une seconde d'écritures d'essai est sans
+    # conséquence.
+    args: ["-c", "max_connections=300", "-c", "synchronous_commit=off"]
     reservation: { mode: auto, min: 640Mi, max: 640Mi }   # 24/12 : demande de l'infra, base de staging
     ressources: { cpu: 125m, memoire: 832Mi, memoireMax: 2048Mi }   # 23/12 : reserve = p95 mesure sur 12 h (832 Mo, pic 836, scripts/vpa.py de veridian-cluster) ; limite gardee a 2 Go pour les rafales des E2E
     tmpfs: { /var/run/postgresql: 16Mi, /tmp: 64Mi }

@@ -44,12 +44,12 @@ Le classement savait déjà que « Relay access denied » (5.7.x) est une adress
 replie la ligne vers 78 caractères (RFC 3464 suit le pliage de RFC 5322), et avec une adresse longue le texte arrivait en
 « … : Relay access », « … : Relay » ou « … : ».
 
-**Correctif retiré du lot du 25/12 (infra)** : joindre les lignes ferait passer ces refus en rebond dur, donc bloquerait
+**Correctif retiré puis revenu le 25/12 (infra)** : joindre les lignes ferait passer ces refus en rebond dur, donc bloquerait
 le contact, alors que le classement ne sait pas QUEL serveur a refusé. Le même texte peut venir d'un de nos relais (IP
 non autorisée, profil SMTP mal réglé) : un incident chez nous bannirait alors de bons contacts. Préalable exigé :
 `Remote-MTA` porté jusqu'à `domain.BounceInput`, rebond dur seulement si c'est le serveur du destinataire, et un essai
 rouge où le même texte émis par notre relais reste temporaire et sonne. Ce passage existe depuis le 25/12 (fiche 17, « Relay access
-denied ») ; le correctif du texte replié peut donc revenir dans un lot suivant. L'arrêt automatique compte déjà le texte coupé par « relay access » :
+denied ») et le correctif du texte replié est revenu le même jour. L'arrêt automatique compte déjà le texte coupé par « relay access » :
 au pire il met une séquence en pause (sens sûr), il ne bloque aucun contact.
 
 ## Épreuve
