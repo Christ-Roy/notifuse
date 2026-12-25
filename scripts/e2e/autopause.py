@@ -121,10 +121,14 @@ def prepare():
         raise NonAbouti(f"provision sans api_key : {sorted(r)}")
     integ = api("POST", "/api/workspaces.createIntegration", {"workspace_id": WS, "name": "puits", "type": "email", "provider": {
         "kind": "smtp", "smtp": {"host": "127.0.0.1", "port": 1025, "use_tls": False}, "rate_limit_per_minute": 600,
-        "veridian_sending_window": {"start_hour": 0, "end_hour": 24, "timezone": "UTC"},
         "senders": [{"id": "s1", "email": f"ap-bot-{STAMP}@agences-veridian.fr", "name": "Bot", "is_default": True}]}})["integration_id"]
     w = api("GET", "/api/workspaces.get", id=WS)["workspace"]
     hosts = {((i.get("email_provider") or {}).get("smtp") or {}).get("host") for i in w.get("integrations") or []}
+    # Sans fenêtre, l'étalement (fiche 100) ne gouverne pas : l'essai mesure sa porte, pas le rythme d'un profil neuf
+    # (le 25/12, une fenêtre 0-24 faisait attendre 336 min entre deux envois et l'essai concluait à tort).
+    fen = [(i.get("email_provider") or {}).get("veridian_sending_window") for i in w.get("integrations") or []]
+    if any(fen) or (w.get("settings") or {}).get("veridian_sending_window"):
+        raise NonAbouti(f"une fenêtre d'envoi s'applique ({fen}) : l'étalement retiendrait les envois")
     if hosts != {"127.0.0.1"}:
         raise NonAbouti(f"un profil ne vise pas le puits local ({hosts}) : rien n'est envoyé")
     cli("integrations:verify", WS, "--id", integ, "--to", "essai@example.com")
