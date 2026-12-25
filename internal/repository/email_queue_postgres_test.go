@@ -193,7 +193,7 @@ var fetchPendingCols = []string{
 
 func TestEmailQueueRepository_FetchPending(t *testing.T) {
 	ctx := context.Background()
-	const fairQuery = `WITH sources AS .+CROSS JOIN LATERAL .+q.source_id = s.source_id.+LIMIT \$2.+due AS .+JOIN pool p ON p.id = q.id.+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+WHERE r.rn <= \$1.+FOR UPDATE OF e SKIP LOCKED`
+	const fairQuery = `WITH RECURSIVE sources AS .+q.source_id > s.source_id ORDER BY q.source_id LIMIT 1.+CROSS JOIN LATERAL .+q.source_id = s.source_id.+LIMIT \$2.+due AS .+q.id = ANY\(ARRAY\(SELECT id FROM pool\)\).+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+r.rn <= \$1.+e.id = ANY\(ARRAY\(SELECT id FROM ranked WHERE rn <= \$1\)\).+FOR UPDATE OF e SKIP LOCKED`
 
 	t.Run("returns pending entries ordered by priority", func(t *testing.T) {
 		db, mock, cleanup := testutil.SetupMockDB(t)
@@ -763,7 +763,7 @@ func TestEmailQueueRepository_FetchPending_StuckProcessing(t *testing.T) {
 		)
 
 		// The query should include the stuck processing condition
-		mock.ExpectQuery(`q.status = 'processing' AND q.updated_at < NOW\(\) - INTERVAL '2 minutes'\s+LIMIT \$2.+FROM email_queue q\s+JOIN pool p ON p.id = q.id\s+WHERE .+ OR \(q.status = 'processing' AND q.updated_at < NOW\(\) - INTERVAL '2 minutes'\)`).
+		mock.ExpectQuery(`q.status = 'processing' AND q.updated_at < NOW\(\) - INTERVAL '2 minutes'\s+LIMIT \$2.+FROM email_queue q\s+WHERE q.id = ANY\(ARRAY\(SELECT id FROM pool\)\).+ OR \(q.status = 'processing' AND q.updated_at < NOW\(\) - INTERVAL '2 minutes'\)`).
 			WithArgs(10, 50).
 			WillReturnRows(rows)
 
@@ -1073,7 +1073,7 @@ func TestEmailQueueRepository_SetDeferral(t *testing.T) {
 // Le palier de relance lu par la requête équitable est porté par l'entrée rendue (tourniquet de classe, 02/12).
 func TestEmailQueueRepository_FetchPending_CarriesFollowupTier(t *testing.T) {
 	ctx := context.Background()
-	const fairQuery = `WITH sources AS .+CROSS JOIN LATERAL .+q.source_id = s.source_id.+LIMIT \$2.+due AS .+JOIN pool p ON p.id = q.id.+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+WHERE r.rn <= \$1.+FOR UPDATE OF e SKIP LOCKED`
+	const fairQuery = `WITH RECURSIVE sources AS .+q.source_id > s.source_id ORDER BY q.source_id LIMIT 1.+CROSS JOIN LATERAL .+q.source_id = s.source_id.+LIMIT \$2.+due AS .+q.id = ANY\(ARRAY\(SELECT id FROM pool\)\).+ROW_NUMBER\(\) OVER .+PARTITION BY priority, source_id, is_followup.+r.rn <= \$1.+e.id = ANY\(ARRAY\(SELECT id FROM ranked WHERE rn <= \$1\)\).+FOR UPDATE OF e SKIP LOCKED`
 	db, mock, cleanup := testutil.SetupMockDB(t)
 	defer cleanup()
 	repo := NewEmailQueueRepositoryWithDB(db)
@@ -1116,6 +1116,9 @@ func TestVeridianFetchPoolSize(t *testing.T) {
 // jointe qu'au vivier. Sans ces bornes, l'essai tombe.
 func TestFetchPendingFairQuery_IsBoundedByThePool(t *testing.T) {
 	assert.Equal(t, 4, strings.Count(fetchPendingFairQuery, "LIMIT $2"), "les quatre chemins du vivier sont bornés")
-	assert.Contains(t, fetchPendingFairQuery, "JOIN pool p ON p.id = q.id")
+	assert.Contains(t, fetchPendingFairQuery, "q.id = ANY(ARRAY(SELECT id FROM pool))", "les lignes du vivier se relisent par leur clé")
+	assert.Contains(t, fetchPendingFairQuery, "e.id = ANY(ARRAY(SELECT id FROM ranked WHERE rn <= $1))", "le choix se relit par sa clé")
 	assert.Contains(t, fetchPendingFairQuery, "WHERE q.source_id = s.source_id AND q.status = 'pending'", "une part par séquence")
+	assert.NotContains(t, fetchPendingFairQuery, "SELECT DISTINCT", "les séquences se listent par l'index, jamais par un parcours de la table")
+	assert.Contains(t, fetchPendingFairQuery, "q.source_id > s.source_id ORDER BY q.source_id LIMIT 1", "saut de séquence en séquence")
 }

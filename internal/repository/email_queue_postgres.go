@@ -229,11 +229,19 @@ func (r *EmailQueueRepository) WithIntegrationQueueIdle(ctx context.Context, wor
 // chez greenbeamcraft, 48 000 lignes lues par seconde pour en envoyer quelques-unes. Le classement ne porte plus que sur
 // un VIVIER borné, pris par les index : pour CHAQUE séquence (source_id), ses $2 plus anciennes échéances et ses $2
 // neuves (index V100 idx_email_queue_source_due / _new), pour qu'une grosse séquence n'affame pas les jeunes (fiche 58) ;
-// puis les échecs à retenter et les « processing » bloqués, $2 chacun. Le
+// puis les échecs à retenter et les « processing » bloqués, $2 chacun. Les séquences se listent en sautant d'une à la
+// suivante dans l'index (une entrée lue par séquence) : un SELECT DISTINCT relisait la table entière à chaque tour
+// (mesuré en prod le 25/12 : 59 parcours complets par minute chez greenbeamcraft). Les lignes du vivier et du choix se
+// relisent par leur clé (id = ANY(ARRAY(...))) : une jointure laissait le planificateur, trompé par la CTE récursive,
+// reparcourir la file entière deux fois. Le
 // prédicat d'échéance et le classement équitable sont inchangés ; seule la taille de l'ensemble classé est bornée.
 const fetchPendingFairQuery = `
-	WITH sources AS (
-		SELECT DISTINCT q.source_id FROM email_queue q WHERE q.status = 'pending'
+	WITH RECURSIVE sources AS (
+		(SELECT q.source_id FROM email_queue q WHERE q.status = 'pending' ORDER BY q.source_id LIMIT 1)
+		UNION ALL
+		SELECT (SELECT q.source_id FROM email_queue q
+		         WHERE q.status = 'pending' AND q.source_id > s.source_id ORDER BY q.source_id LIMIT 1)
+		FROM sources s WHERE s.source_id IS NOT NULL
 	), pool AS (
 		SELECT x.id FROM sources s CROSS JOIN LATERAL (
 			(SELECT q.id FROM email_queue q
@@ -245,6 +253,7 @@ const fetchPendingFairQuery = `
 			  WHERE q.source_id = s.source_id AND q.status = 'pending' AND q.next_retry_at IS NULL
 			  ORDER BY q.priority, q.created_at LIMIT $2)
 		) x
+		WHERE s.source_id IS NOT NULL
 		UNION
 		(SELECT q.id FROM email_queue q
 		  WHERE q.status = 'failed' AND q.attempts < q.max_attempts AND q.next_retry_at <= NOW()
@@ -265,10 +274,10 @@ const fetchPendingFairQuery = `
 		             AND mh.failed_at IS NULL
 		       ) AS is_followup
 		FROM email_queue q
-		JOIN pool p ON p.id = q.id
-		WHERE (q.status = 'pending' AND (q.next_retry_at IS NULL OR q.next_retry_at <= NOW()))
+		WHERE q.id = ANY(ARRAY(SELECT id FROM pool))
+		  AND ((q.status = 'pending' AND (q.next_retry_at IS NULL OR q.next_retry_at <= NOW()))
 		   OR (q.status = 'failed' AND q.attempts < q.max_attempts AND q.next_retry_at <= NOW())
-		   OR (q.status = 'processing' AND q.updated_at < NOW() - INTERVAL '2 minutes')
+		   OR (q.status = 'processing' AND q.updated_at < NOW() - INTERVAL '2 minutes'))
 	), ranked AS (
 		SELECT id, is_followup,
 		       ROW_NUMBER() OVER (
@@ -284,8 +293,8 @@ const fetchPendingFairQuery = `
 	       e.defer_count, e.first_examined_at, e.last_examined_at, e.decision_logged_at,
 	       r.is_followup
 	FROM email_queue e
-	JOIN ranked r ON r.id = e.id
-	WHERE r.rn <= $1
+	JOIN ranked r ON r.id = e.id AND r.rn <= $1
+	WHERE e.id = ANY(ARRAY(SELECT id FROM ranked WHERE rn <= $1))
 	FOR UPDATE OF e SKIP LOCKED
 `
 
