@@ -16,7 +16,7 @@ func TestRegistry_Register(t *testing.T) {
 		want string // sous-chaîne de l'erreur, "" = accepté
 	}{
 		{"ok", okSpec(63, "L1"), ""},
-		{"numéro non réservé", okSpec(99, "L1"), "non réservé"},
+		{"numéro non réservé", okSpec(9998, "L1"), "non réservé"},
 		{"numéro déjà upstream", okSpec(62, "L1"), "non réservé"},
 		{"mauvais lot", okSpec(64, "L1"), "appartient au lot L1b"},
 		{"sans nom", Spec{Number: 65, Lot: "L2", Workspace: []string{"CREATE TABLE IF NOT EXISTS t (id INT)"}}, "nom vide"},

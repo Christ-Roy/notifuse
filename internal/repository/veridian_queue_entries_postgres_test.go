@@ -95,7 +95,7 @@ func TestVeridianQueueEntries_CancelDeletesJournalsAndSkipsProcessingRealSQL(t *
 
 	// Journal : une ligne « cancelled » par entree retiree, avec l'acteur et le motif.
 	var outcome, reason, detail string
-	require.NoError(t, db.QueryRow(`SELECT outcome, reason, detail FROM veridian_send_decisions WHERE entry_id='c1'`).Scan(&outcome, &reason, &detail))
+	require.NoError(t, db.QueryRow(`SELECT outcome, reason, detail FROM veridian_send_journal WHERE entry_id='c1'`).Scan(&outcome, &reason, &detail))
 	assert.Equal(t, "cancelled", outcome)
 	assert.Equal(t, "operator_cancel", reason)
 	assert.Contains(t, detail, "robert@x.fr")
@@ -103,7 +103,7 @@ func TestVeridianQueueEntries_CancelDeletesJournalsAndSkipsProcessingRealSQL(t *
 
 	// La lecture du journal (decisions) retrouve l'annulation.
 	var journaled int
-	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM veridian_send_decisions WHERE entry_id='c3'`).Scan(&journaled))
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM veridian_send_journal WHERE entry_id='c3'`).Scan(&journaled))
 	assert.Equal(t, 0, journaled, "rien n'est journalise pour une entree non annulee")
 
 	// Lot par automation, borne : Matched dit qu'il reste des entrees.

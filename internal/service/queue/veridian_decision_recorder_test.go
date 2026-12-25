@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
+	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -101,6 +101,47 @@ func TestProcessEntry_SaturdayWindowClosed_PersistsTheRealReasonAndSleepsUntilOp
 	assert.Equal(t, domain.VeridianVerdictBlock, gates[domain.VeridianGateClassRate].Verdict)
 	assert.Equal(t, "block", gates[domain.VeridianGateWindow].Verdict)
 	assert.Equal(t, "deferred", row.Trace.Decision.Outcome)
+}
+
+// 25/12, mesuré en prod : la raison d'une même entrée alternait entre class_rate et pacing à chaque examen, et
+// chaque alternance écrivait une ligne (61 par entrée et par jour). Le relais dans la famille « rythme » n'écrit rien,
+// et un vrai changement attend une heure après la ligne précédente.
+func TestVeridianShouldLogDeferral_NoFlappingRows(t *testing.T) {
+	now := time.Now()
+	fresh := now.Add(-5 * time.Minute)
+	entry := func(reason string, logged *time.Time) *domain.EmailQueueEntry {
+		return &domain.EmailQueueEntry{DeferReason: reason, DeferProfile: "nord", DeferCount: 7, DecisionLoggedAt: logged}
+	}
+	lvl := domain.VeridianDecisionLogTransitions
+
+	// Une journée d'examens toutes les 5 minutes, la raison alternant : au plus le premier, l'échantillon et le battement.
+	e := &domain.EmailQueueEntry{DeferProfile: "nord"}
+	rows := 0
+	at := now
+	for i := 0; i < 288; i++ {
+		reason := domain.VeridianReasonClassRate
+		if i%2 == 1 {
+			reason = domain.VeridianReasonPacing
+		}
+		if w, _, _ := veridianShouldLogDeferral(lvl, e, veridianDeferral{Reason: reason, Profile: "nord"}, at); w {
+			rows++
+			logged := at
+			e.DecisionLoggedAt = &logged
+		}
+		e.DeferReason, e.DeferCount = reason, e.DeferCount+1
+		at = at.Add(5 * time.Minute)
+	}
+	assert.LessOrEqual(t, rows, 4, "une journée d'alternance class_rate/pacing : %d lignes", rows)
+
+	w, _, _ := veridianShouldLogDeferral(lvl, entry("class_rate", &fresh), veridianDeferral{Reason: "pacing", Profile: "nord"}, now)
+	assert.False(t, w, "pacing après class_rate : même famille, rien")
+	w, _, _ = veridianShouldLogDeferral(lvl, entry("class_rate", &fresh), veridianDeferral{Reason: "window_closed", Profile: "nord"}, now)
+	assert.False(t, w, "vrai changement, mais ligne précédente il y a 5 min : rien (la raison reste sur l'entrée)")
+	old := now.Add(-61 * time.Minute)
+	w, _, _ = veridianShouldLogDeferral(lvl, entry("class_rate", &old), veridianDeferral{Reason: "window_closed", Profile: "nord"}, now)
+	assert.True(t, w, "vrai changement, une heure après : écrit")
+	w, _, _ = veridianShouldLogDeferral(lvl, entry("class_rate", nil), veridianDeferral{Reason: "window_closed", Profile: "nord"}, now)
+	assert.True(t, w, "aucune ligne encore écrite pour l'entrée : le changement s'écrit")
 }
 
 func TestVeridianShouldLogDeferral_TransitionsPolicy(t *testing.T) {

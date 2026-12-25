@@ -12,6 +12,7 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/database"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/journaldecisions"
 	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,6 +42,11 @@ func lot1TestDB(t *testing.T) *sql.DB {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	require.NoError(t, database.InitializeWorkspaceDatabase(db))
+	for _, q := range journaldecisions.SchemaStatements { // V99 : le journal partitionné
+		_, err := db.Exec(q)
+		require.NoError(t, err)
+	}
+	require.NoError(t, journaldecisions.Ensure(context.Background(), db, time.Now(), journaldecisions.Ahead))
 	return db
 }
 

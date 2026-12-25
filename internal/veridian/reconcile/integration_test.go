@@ -25,7 +25,7 @@ import (
 // VERIDIAN_TEST_POSTGRES_DSN pointant sur une base jetable ; sans elle ils sont ignorés.
 
 const itSchema = `
-DROP TABLE IF EXISTS veridian_reconcile_finding, veridian_send_decisions, contact_timeline, email_queue, message_history,
+DROP TABLE IF EXISTS veridian_reconcile_finding, veridian_send_journal, contact_timeline, email_queue, message_history,
   automation_node_executions, contact_automations, automations, contact_lists, lists, contacts, veridian_contact_reply, broadcasts, veridian_mail_message, veridian_mail_sync_state, webhook_subscriptions, webhook_deliveries CASCADE;
 CREATE TABLE contacts (email VARCHAR(255) PRIMARY KEY, custom_string_1 VARCHAR(255), custom_string_5 VARCHAR(255), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE TABLE lists (id VARCHAR(32) PRIMARY KEY, name VARCHAR(255) NOT NULL, deleted_at TIMESTAMPTZ);
@@ -44,7 +44,7 @@ CREATE TABLE message_history (id VARCHAR(255) PRIMARY KEY, contact_email VARCHAR
 CREATE TABLE email_queue (id VARCHAR(36) PRIMARY KEY, status VARCHAR(20) NOT NULL DEFAULT 'pending', source_type VARCHAR(20) NOT NULL, source_id VARCHAR(36) NOT NULL,
   contact_email VARCHAR(255) NOT NULL, template_id VARCHAR(36) NOT NULL, node_id VARCHAR(36), payload JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE TABLE veridian_contact_reply (contact_email TEXT PRIMARY KEY, replied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), match_type TEXT NOT NULL DEFAULT 'message_id', reply_type TEXT NOT NULL DEFAULT 'human');
-CREATE TABLE veridian_send_decisions (id VARCHAR(36) PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT NOW(), entry_id VARCHAR(36), message_id VARCHAR(100),
+CREATE TABLE veridian_send_journal (id VARCHAR(36) PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT NOW(), entry_id VARCHAR(36), message_id VARCHAR(100),
   contact_email VARCHAR(255) NOT NULL, automation_id VARCHAR(36), node_id VARCHAR(36), outcome VARCHAR(16) NOT NULL, reason VARCHAR(32), detail VARCHAR(200));
 CREATE TABLE contact_timeline (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), email VARCHAR(255) NOT NULL, operation VARCHAR(20) NOT NULL, entity_type VARCHAR(50) NOT NULL,
   kind VARCHAR(50) NOT NULL DEFAULT '', changes JSONB, entity_id VARCHAR(255), created_at TIMESTAMPTZ NOT NULL, db_created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
@@ -243,7 +243,7 @@ func TestIntegration_DetectAndRepairEveryInvariant(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM email_queue WHERE id = 'q-bnc'`).Scan(&inQueue))
 	assert.Equal(t, 0, inQueue)
 	var journal int
-	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM veridian_send_decisions WHERE entry_id = 'q-bnc' AND outcome = 'cancelled'`).Scan(&journal))
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM veridian_send_journal WHERE entry_id = 'q-bnc' AND outcome = 'cancelled'`).Scan(&journal))
 	assert.Equal(t, 1, journal, "l'annulation est journalisée")
 
 	assert.EqualValues(t, 1, apply("excluded_enrolled:seq")["exited"])

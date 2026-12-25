@@ -203,7 +203,7 @@ func (x *Executor) deleteQueue(ctx context.Context, tx DBTX, where string, args 
 		return 0, err
 	}
 	for _, g := range all {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_send_decisions (id, at, entry_id, contact_email, automation_id, node_id, outcome, reason, detail)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_send_journal (id, at, entry_id, contact_email, automation_id, node_id, outcome, reason, detail)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 			uuid.NewString(), x.now(), g.id, g.email, nullIfEmpty(g.src), nullIfEmpty(g.node),
 			domain.VeridianOutcomeCancelled, domain.VeridianReasonOperatorCancel, detail); err != nil {

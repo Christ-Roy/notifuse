@@ -15,7 +15,9 @@ import (
 // des décisions. Niveaux (domain.VeridianDecisionLog*) :
 //   - off          : la raison reste sur l'entrée, aucune ligne de journal ;
 //   - transitions  : DÉFAUT. Un report n'est journalisé que s'il est le premier de
-//     l'entrée, si sa raison ou son profil change, au plus un battement par entrée et
+//     l'entrée, si sa raison (à la famille près : débit de classe et étalement sont
+//     une seule « attente de rythme ») ou son profil change, au plus une fois par heure,
+//     au plus un battement par entrée et
 //     par 24 h, et 1 examen sur 200 en trace complète (« sampled ») pour prouver que la
 //     porte continue de tourner. Sans cela un ré-examen toutes les 5 min de 1 200
 //     entrées écrirait ~345 000 lignes par jour ;
@@ -28,7 +30,21 @@ const (
 	veridianDecisionHeartbeat   = 24 * time.Hour
 	veridianDecisionSampleEvery = 200
 	veridianDecisionDetailMax   = 160
+	// Un changement de raison n'est écrit qu'une heure au moins après la ligne précédente de l'entrée (25/12, mesuré
+	// en prod : guilhemjacquet écrivait 391 770 lignes en 24 h, 61 par entrée, parce que la raison alternait à chaque
+	// examen). La raison courante reste toujours sur l'entrée : queue.explain la montre sans le journal.
+	veridianDecisionMinGap = time.Hour
 )
+
+// veridianDecisionFamily regroupe les raisons qui disent la même chose : « attend son tour ». Le débit de la classe
+// et l'étalement se relaient d'un examen à l'autre sur la même entrée ; ce relais n'est pas une transition.
+func veridianDecisionFamily(reason string) string {
+	switch reason {
+	case domain.VeridianReasonClassRate, domain.VeridianReasonPacing:
+		return "rythme"
+	}
+	return reason
+}
 
 // SetDecisionLog branche le journal des décisions (nil = pas de journal).
 func (w *EmailQueueWorker) SetDecisionLog(repo domain.VeridianSendDecisionRepository) {
@@ -90,8 +106,11 @@ func veridianShouldLogDeferral(level string, entry *domain.EmailQueueEntry, d ve
 		return true, false, false
 	}
 	first := entry.DeferReason == ""
-	changed := entry.DeferReason != d.Reason || entry.DeferProfile != d.Profile
-	if first || changed {
+	if first {
+		return true, false, false
+	}
+	changed := veridianDecisionFamily(entry.DeferReason) != veridianDecisionFamily(d.Reason) || entry.DeferProfile != d.Profile
+	if changed && (entry.DecisionLoggedAt == nil || now.Sub(*entry.DecisionLoggedAt) >= veridianDecisionMinGap) {
 		return true, false, false
 	}
 	if (entry.DeferCount+1)%veridianDecisionSampleEvery == 0 {

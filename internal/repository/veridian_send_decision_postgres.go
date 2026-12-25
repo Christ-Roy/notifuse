@@ -8,36 +8,33 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/journaldecisions"
 )
 
 // Veridian fork (fiche 62, lot 1) : journal des decisions d'envoi, table
-// veridian_send_decisions de la base du workspace (migration V62).
+// journaldecisions.Table de la base du workspace (V62, partitionné par semaine depuis V99).
 //
-// Retention OPPORTUNISTE (loi 2 : aucune tache planifiee) : toutes les
-// veridianDecisionPurgeEvery insertions, une passe bornee (500 lignes par etape) qui
-//   - elague la trace des lignes de plus de 14 jours (le resume reste),
-//   - supprime les lignes de plus de 90 jours,
-//   - applique le plafond dur de 500 000 lignes par workspace (les plus anciennes
-//     partent d'abord).
+// Conservation (25/12/2026) : le journal vit dans journaldecisions.Table, partitionné par
+// semaine. Au plus une fois toutes les 6 h par workspace, à l'écriture, une passe crée les
+// semaines à venir et retire d'un coup celles qui ont passé 30 jours (la place revient au
+// disque, ce que le DELETE de l'ancienne table ne faisait pas).
 
 const (
-	veridianDecisionPurgeEvery   = 1000
-	veridianDecisionPurgeBatch   = 500
-	veridianDecisionTraceKeep    = "14 days"
-	veridianDecisionRowKeep      = "90 days"
-	veridianDecisionHardCap      = 500000
-	veridianDecisionDefaultLimit = 50
-	veridianDecisionMaxLimit     = 200
+	veridianDecisionMaintainEvery = 6 * time.Hour
+	veridianDecisionDefaultLimit  = 50
+	veridianDecisionMaxLimit      = 200
 )
 
 type veridianSendDecisionRepository struct {
 	workspaceRepo domain.WorkspaceRepository
 	db            *sql.DB // tests
-	inserts       atomic.Uint64
+	now           func() time.Time
+	mu            sync.Mutex
+	maintained    map[string]time.Time
 }
 
 // NewVeridianSendDecisionRepository cree le depot du journal des decisions.
@@ -78,7 +75,7 @@ func (r *veridianSendDecisionRepository) Insert(ctx context.Context, workspaceID
 		until = sql.NullTime{Time: *d.Until, Valid: true}
 	}
 	_, err = db.ExecContext(ctx, `
-		INSERT INTO veridian_send_decisions
+		INSERT INTO `+journaldecisions.Table+`
 			(id, at, entry_id, message_id, contact_email, automation_id, node_id, outcome, reason, detail, until, profile_id, sampled, trace)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 		d.ID, d.At, nullIfEmpty(d.EntryID), nullIfEmpty(d.MessageID), d.ContactEmail,
@@ -87,30 +84,29 @@ func (r *veridianSendDecisionRepository) Insert(ctx context.Context, workspaceID
 	if err != nil {
 		return fmt.Errorf("failed to insert send decision: %w", err)
 	}
-	if r.inserts.Add(1)%veridianDecisionPurgeEvery == 0 {
-		r.purge(ctx, db)
-	}
+	r.maintain(ctx, workspaceID, db)
 	return nil
 }
 
-// purge : une passe de retention bornee. Les erreurs sont ignorees (best-effort, la
-// passe suivante recommence).
-func (r *veridianSendDecisionRepository) purge(ctx context.Context, db *sql.DB) {
-	_, _ = db.ExecContext(ctx, `
-		UPDATE veridian_send_decisions SET trace = NULL
-		WHERE id IN (SELECT id FROM veridian_send_decisions
-		             WHERE at < NOW() - INTERVAL '`+veridianDecisionTraceKeep+`' AND trace IS NOT NULL LIMIT $1)`,
-		veridianDecisionPurgeBatch)
-	_, _ = db.ExecContext(ctx, `
-		DELETE FROM veridian_send_decisions
-		WHERE id IN (SELECT id FROM veridian_send_decisions
-		             WHERE at < NOW() - INTERVAL '`+veridianDecisionRowKeep+`' LIMIT $1)`,
-		veridianDecisionPurgeBatch)
-	_, _ = db.ExecContext(ctx, `
-		DELETE FROM veridian_send_decisions
-		WHERE (SELECT COALESCE(reltuples, 0)::bigint FROM pg_class WHERE relname = 'veridian_send_decisions') > $1
-		  AND id IN (SELECT id FROM veridian_send_decisions ORDER BY at ASC LIMIT $2)`,
-		veridianDecisionHardCap, veridianDecisionPurgeBatch)
+// maintain : la passe de conservation, au plus une fois toutes les 6 h par workspace. Best-effort : une erreur est
+// rendue au prochain passage (aucune écriture n'en dépend, la partition de secours reçoit tout).
+func (r *veridianSendDecisionRepository) maintain(ctx context.Context, workspaceID string, db *sql.DB) {
+	now := time.Now()
+	if r.now != nil {
+		now = r.now()
+	}
+	r.mu.Lock()
+	if r.maintained == nil {
+		r.maintained = map[string]time.Time{}
+	}
+	last, seen := r.maintained[workspaceID]
+	if seen && now.Sub(last) < veridianDecisionMaintainEvery {
+		r.mu.Unlock()
+		return
+	}
+	r.maintained[workspaceID] = now
+	r.mu.Unlock()
+	_, _ = journaldecisions.Maintain(ctx, db, now)
 }
 
 func encodeDecisionCursor(at time.Time, id string) string {
@@ -195,9 +191,9 @@ func (r *veridianSendDecisionRepository) List(ctx context.Context, workspaceID s
 		SELECT id, at, COALESCE(entry_id,''), COALESCE(message_id,''), contact_email, COALESCE(automation_id,''),
 		       COALESCE(node_id,''), outcome, COALESCE(reason,''), COALESCE(detail,''), until,
 		       COALESCE(profile_id,''), sampled, %s
-		FROM veridian_send_decisions %s
+		FROM %s %s
 		ORDER BY at DESC, id DESC
-		LIMIT $%d`, traceCol, cond, len(args))
+		LIMIT $%d`, traceCol, journaldecisions.Table, cond, len(args))
 
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {

@@ -3,7 +3,7 @@ package repository
 // === Veridian — file d'envoi : lister et annuler (2026-10-27) ===
 // Lecture par curseur keyset (created_at, id) et annulation dans UNE transaction :
 // suppression des lignes de email_queue ET écriture de leur ligne de journal
-// (veridian_send_decisions, outcome « cancelled »). Si le journal échoue, rien n'est
+// (veridian_send_journal, outcome « cancelled »). Si le journal échoue, rien n'est
 // supprimé. Le périmètre (automation, nœud, profil, classe, statut, identifiants)
 // est un seul constructeur de clause, partagé par la lecture et l'annulation : elles
 // voient donc les mêmes entrées.
@@ -229,7 +229,7 @@ func (r *veridianQueueEntriesRepository) CancelEntries(ctx context.Context, req 
 
 	detail := truncateRunes(fmt.Sprintf("annulé par %s : %s", actor, req.Reason), 200)
 	for _, c := range removed {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_send_decisions
+		if _, err := tx.ExecContext(ctx, `INSERT INTO veridian_send_journal
 			(id, at, entry_id, contact_email, automation_id, node_id, outcome, reason, detail)
 			VALUES ($1, NOW(), $2, $3, $4, $5, $6, $7, $8)`,
 			uuid.NewString(), c.ID, c.ContactEmail, nullableString(c.AutomationID), nullableString(c.NodeID),

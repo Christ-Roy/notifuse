@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/veridian/journaldecisions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -84,41 +84,35 @@ func TestVeridianSendDecisionRepository_RoundTripFiltersAndCursor(t *testing.T) 
 	assert.Error(t, err)
 }
 
-func TestVeridianSendDecisionRepository_PurgeElagagesThenDeletesThenCaps(t *testing.T) {
+// Conservation par semaine (25/12/2026) : la passe retire d'un coup la semaine échue, garde la récente, et ne tourne
+// qu'une fois par période et par workspace.
+func TestVeridianSendDecisionRepository_MaintainDropsExpiredWeeksOncePerPeriod(t *testing.T) {
 	db := lot1TestDB(t)
-	r := &veridianSendDecisionRepository{db: db}
+	clock := time.Now().UTC()
+	r := &veridianSendDecisionRepository{db: db, now: func() time.Time { return clock }}
 	ctx := context.Background()
-	now := time.Now().UTC()
-	require.NoError(t, r.Insert(ctx, "ws", testDecision("fresh", now, "a@x.fr", "sent", "")))
-	require.NoError(t, r.Insert(ctx, "ws", testDecision("old20", now.Add(-20*24*time.Hour), "a@x.fr", "deferred", "capacity")))
-	require.NoError(t, r.Insert(ctx, "ws", testDecision("old100", now.Add(-100*24*time.Hour), "a@x.fr", "deferred", "capacity")))
+	old := clock.Add(-45 * 24 * time.Hour)
+	require.NoError(t, journaldecisions.Ensure(ctx, db, old, 1))
+	require.NoError(t, r.Insert(ctx, "ws", testDecision("old45", old, "a@x.fr", "deferred", "capacity")))
+	require.NoError(t, r.Insert(ctx, "ws", testDecision("fresh", clock, "a@x.fr", "sent", "")))
 
-	r.purge(ctx, db)
-
-	var traceFresh, trace20 sql.NullString
-	require.NoError(t, db.QueryRow(`SELECT trace::text FROM veridian_send_decisions WHERE id='fresh'`).Scan(&traceFresh))
-	require.NoError(t, db.QueryRow(`SELECT trace::text FROM veridian_send_decisions WHERE id='old20'`).Scan(&trace20))
-	assert.True(t, traceFresh.Valid, "trace recente conservee")
-	assert.False(t, trace20.Valid, "trace de plus de 14 jours elaguee, la ligne-resume reste")
 	var n int
-	require.NoError(t, db.QueryRow(`SELECT count(*) FROM veridian_send_decisions WHERE id='old100'`).Scan(&n))
-	assert.Equal(t, 0, n, "plus de 90 jours : supprimee")
-	require.NoError(t, db.QueryRow(`SELECT count(*) FROM veridian_send_decisions WHERE id='old20'`).Scan(&n))
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM veridian_send_journal WHERE id='old45'`).Scan(&n))
+	assert.Equal(t, 0, n, "la semaine de 45 jours est retirée à la première écriture")
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM pg_class WHERE relname = $1`, journaldecisions.PartitionName(journaldecisions.WeekStart(old))).Scan(&n))
+	assert.Equal(t, 0, n, "la partition elle-même est partie (la place revient au disque)")
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM veridian_send_journal WHERE id='fresh'`).Scan(&n))
 	assert.Equal(t, 1, n)
-}
 
-func TestVeridianSendDecisionRepository_PurgeRunsOpportunistically(t *testing.T) {
-	db := lot1TestDB(t)
-	r := &veridianSendDecisionRepository{db: db}
-	ctx := context.Background()
-	require.NoError(t, r.Insert(ctx, "ws", testDecision("old100", time.Now().UTC().Add(-100*24*time.Hour), "a@x.fr", "deferred", "capacity")))
-	for i := 0; i < veridianDecisionPurgeEvery-1; i++ {
-		d := &domain.VeridianSendDecision{ID: fmt.Sprintf("n%d", i), At: time.Now().UTC(), ContactEmail: "a@x.fr", Outcome: "sent"}
-		require.NoError(t, r.Insert(ctx, "ws", d))
-	}
-	var n int
-	require.NoError(t, db.QueryRow(`SELECT count(*) FROM veridian_send_decisions WHERE id='old100'`).Scan(&n))
-	assert.Equal(t, 0, n, "la 1000e insertion declenche la retention, sans tache planifiee")
+	// Une semaine échue recréée tout de suite après : la passe ne revient qu'après 6 h.
+	require.NoError(t, journaldecisions.Ensure(ctx, db, old, 1))
+	require.NoError(t, r.Insert(ctx, "ws", testDecision("old45b", old, "a@x.fr", "deferred", "capacity")))
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM veridian_send_journal WHERE id='old45b'`).Scan(&n))
+	assert.Equal(t, 1, n, "pas de seconde passe dans la même période")
+	clock = clock.Add(veridianDecisionMaintainEvery + time.Minute)
+	require.NoError(t, r.Insert(ctx, "ws", testDecision("later", clock, "a@x.fr", "sent", "")))
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM veridian_send_journal WHERE id='old45b'`).Scan(&n))
+	assert.Equal(t, 0, n, "la période passée, la passe revient")
 }
 
 func TestVeridianSendDecisionTrace_NeverCarriesSecrets(t *testing.T) {
@@ -146,10 +140,11 @@ func TestVeridianSendDecisionRepository_InsertSQLUsesNullsForEmptyFields(t *test
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer db.Close()
-	mock.ExpectExec(`INSERT INTO veridian_send_decisions`).
+	mock.ExpectExec(`INSERT INTO veridian_send_journal`).
 		WithArgs("d1", sqlmock.AnyArg(), nil, nil, "a@x.fr", nil, nil, "sent", nil, nil, nil, nil, false, nil).
 		WillReturnResult(sqlmock.NewResult(1, 1))
-	err = NewVeridianSendDecisionRepositoryWithDB(db).Insert(context.Background(), "ws",
+	mock.MatchExpectationsInOrder(true)
+	err = (&veridianSendDecisionRepository{db: db, maintained: map[string]time.Time{"ws": time.Now()}}).Insert(context.Background(), "ws",
 		&domain.VeridianSendDecision{ID: "d1", At: time.Now(), ContactEmail: "a@x.fr", Outcome: "sent"})
 	require.NoError(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
