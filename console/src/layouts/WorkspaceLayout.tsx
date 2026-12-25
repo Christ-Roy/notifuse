@@ -67,6 +67,9 @@ export function WorkspaceLayout() {
   const { t } = useLingui()
   const { workspaceId } = useParams({ from: '/console/workspace/$workspaceId' })
   const { signout, workspaces, user, refreshWorkspaces } = useAuth()
+  // Nom poussé par le Hub (users.name, CONTRAT-HUB §3.8), rendu par /api/user.me quand il est posé (25/12/2026) ; le
+  // type du contexte ne le porte pas, il est lu ici seulement. Vide : l'adresse s'affiche.
+  const userName = ((user as { name?: string } | null)?.name ?? '').trim()
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
   const [userPermissions, setUserPermissions] = useState<UserPermissions | null>(null)
@@ -766,7 +769,7 @@ export function WorkspaceLayout() {
                 <Button
                   type="text"
                   data-testid="user-menu-toggle"
-                  title={user?.name?.trim() ? `${user.name.trim()} <${user?.email}>` : user?.email}
+                  title={userName ? `${userName} <${user?.email}>` : user?.email}
                 >
                   <Space size="small">
                     <Avatar src={getGravatarUrl(user?.email)} size={24} />
@@ -785,7 +788,7 @@ export function WorkspaceLayout() {
                         }}
                       >
                         {/* Le nom du Hub d'abord (users.name) ; l'adresse quand le compte n'a pas de nom (25/12/2026). */}
-                        {user?.name?.trim() || user?.email}
+                        {userName || user?.email}
                       </span>
                     )}
                     <DownOutlined style={{ fontSize: '10px' }} />
