@@ -141,8 +141,12 @@ jobs:
         env:
           CI: '1'
 
-      - name: Upload Playwright artifacts (always)
-        if: always()
+      # Rapport envoyé seulement si la suite échoue, gardé 2 jours (25/12/2026) : 63 rapports d'environ
+      # 65 Mo, envoyés à chaque passage et gardés 14 jours, remplissaient le quota d'artefacts du compte
+      # (4,1 Go, autres dépôts bloqués). Un envoi refusé (quota plein) ne fait jamais échouer le job.
+      - name: Upload Playwright artifacts (échec seulement)
+        if: steps.console-tests.outcome == 'failure'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-console-suite
@@ -150,7 +154,7 @@ jobs:
             tests/e2e-veridian/playwright-report-console-suite/
             tests/e2e-veridian/playwright-results-console-suite.json
             tests/e2e-veridian/test-results/
-          retention-days: 14
+          retention-days: 2
 
       - name: Telegram alert sur fail (informative)
         if: steps.console-tests.outcome == 'failure'

@@ -44,10 +44,10 @@ export default defineConfig({
     : 'list',
   use: {
     baseURL: process.env.NOTIFUSE_URL || 'https://notifuse.staging.veridian.site',
-    // Trace + screenshot TOUJOURS (vs retain-on-failure de la suite principale) :
-    // les bugs UI sont visuels, on veut pouvoir replayer pour comprendre même
-    // un test qui passe (vérifier qu'on a vu le bon écran, pas un blank).
-    trace: 'on',
+    // Trace gardée pour les seuls tests en échec (25/12/2026) : une trace par test
+    // réussi faisait un rapport d'environ 65 Mo par passage et remplissait le quota
+    // d'artefacts du compte. Rejouer un test réussi en local : TRACE=on.
+    trace: process.env.TRACE === 'on' ? 'on' : 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: disableVideo ? 'off' : 'retain-on-failure',
     // Headless par défaut (CI). HEADED=1 pour debug local.

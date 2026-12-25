@@ -294,6 +294,7 @@ jobs:
       - name: Upload rapport vitest
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        continue-on-error: true  # un rapport refusé (quota d'artefacts) ne fait pas échouer un job vert
         with:
           name: vitest-console-report
           path: vitest-console.json
@@ -354,6 +355,7 @@ jobs:
       - name: Upload playwright-report en cas d'échec
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        continue-on-error: true  # un rapport refusé (quota d'artefacts) ne fait pas échouer un job vert
         with:
           name: playwright-report-prod-smoke
           path: console/playwright-report-prod-smoke
@@ -1158,6 +1160,7 @@ jobs:
           npx playwright test --project=chromium
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
+        continue-on-error: true  # un rapport refusé (quota d'artefacts) ne fait pas échouer un job vert
         with:
           name: playwright-report
           path: |
@@ -1437,6 +1440,7 @@ jobs:
           npx playwright test --project=chromium --grep "@prod-safe"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
+        continue-on-error: true  # un rapport refusé (quota d'artefacts) ne fait pas échouer un job vert
         with:
           name: playwright-report-prod
           path: |
