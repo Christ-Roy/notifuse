@@ -26,6 +26,26 @@ composants:
       memoireMax: 768Mi    # Nomad memory_max 768
     videAvantArret: 30     # Nomad shutdown_delay 30 s (préStop)
     arretMax: 60           # Nomad shutdown_delay 30 s + kill_timeout 30 s
+    # PROPOSITION (25/12/2026), PAS POSÉE : fermer les sorties de la prod. Aujourd'hui la NetworkPolicy « notifuse » n'a
+    # que policyTypes [Ingress] : toute sortie est ouverte. Une règle de sortie isole le pod (seules les sorties listées
+    # passent) : la liste porte donc TOUT ce dont la prod a besoin. Décision de l'infra : recette d'abord, après 24 h
+    # d'observation des sorties réelles, jamais le même jour qu'une autre bascule.
+    sorties:
+      - to: [{ namespaceSelector: {}, podSelector: { matchLabels: { k8s-app: kube-dns } } }]   # DNS du cluster
+        ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+      - to: [{ podSelector: {} }]                                                            # exemplaires entre eux (leader, fiche 101)
+      - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: bases } } }]  # notifuse-pg.bases.svc
+        ports: [{ port: 5432, protocol: TCP }]
+      - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: veridian-classifieur } } }]
+        ports: [{ port: 8080, protocol: TCP }]
+      - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]   # Hub, Gmail par le Hub (gmail.hub.veridian.internal:443), webhooks, LLM
+        ports: [{ port: 443, protocol: TCP }, { port: 80, protocol: TCP }]
+      - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]   # soumission SMTP des profils (587 partout, 465 ssl0.ovh.net), lecture IMAP
+        ports: [{ port: 587, protocol: TCP }, { port: 465, protocol: TCP }, { port: 993, protocol: TCP }, { port: 143, protocol: TCP }]
+      - to: [{ ipBlock: { cidr: 0.0.0.0/0 } }]   # DNS direct : autoritaires ZEN (VER-225), MX des destinataires
+        ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+      - to: [{ ipBlock: { cidr: 100.96.29.49/32 } }]   # fiche 117 : la seule entrée ClickHouse d'ODH, son seul port
+        ports: [{ port: 28123, protocol: TCP }]
     routes:
       - { nom: prod, hotes: [notifuse.app.veridian.site], priorite: 1000, middlewares: [nouvel-essai] }
       - { nom: track, hotes: [track.agences-veridian.fr], priorite: 1000, middlewares: [nouvel-essai] }
