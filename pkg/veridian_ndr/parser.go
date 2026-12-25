@@ -79,7 +79,7 @@ type Result struct {
 	OriginalMessageID string
 }
 
-// finalRecipientRe / originalRecipientRe / actionRe / statusRe (Diagnostic-Code : diagnosticField, veridian_unfold.go)
+// finalRecipientRe / originalRecipientRe / actionRe / statusRe / diagnosticRe
 // matchent les champs du corps message/delivery-status (RFC 3464). On les
 // applique aussi au corps brut en repli, car certains MTA ne posent pas un
 // Content-Type structuré correct.
@@ -87,6 +87,7 @@ var (
 	finalRecipientRe    = regexp.MustCompile(`(?im)^final-recipient:\s*(?:rfc822;)?\s*(.+?)\s*$`)
 	originalRecipientRe = regexp.MustCompile(`(?im)^original-recipient:\s*(?:rfc822;)?\s*(.+?)\s*$`)
 	statusRe            = regexp.MustCompile(`(?im)^status:\s*([245]\.\d{1,3}\.\d{1,3})\s*$`)
+	diagnosticRe        = regexp.MustCompile(`(?im)^diagnostic-code:\s*(.+?)\s*$`)
 	origMsgIDRe         = regexp.MustCompile(`(?im)^(?:original-message-id|message-id):\s*(.+?)\s*$`)
 
 	// dsnInTextRe capture un code DSN enrichi 5.x.x / 4.x.x n'importe où dans le
@@ -240,8 +241,8 @@ func applyDeliveryStatusFields(res *Result, body string) {
 	if m := statusRe.FindStringSubmatch(body); m != nil {
 		res.DSNCode = m[1]
 	}
-	if d := diagnosticField(body); d != "" { // Veridian : champ replié lu en entier (veridian_unfold.go)
-		res.DiagnosticCode = d
+	if m := diagnosticRe.FindStringSubmatch(body); m != nil {
+		res.DiagnosticCode = strings.TrimSpace(m[1])
 		// Si aucun Status: explicite, retomber sur le code DSN trouvé DANS le
 		// diagnostic (ex "smtp; 550 5.1.1 ...").
 		if res.DSNCode == "" {
@@ -292,8 +293,8 @@ func heuristicParse(raw []byte, from, subject string, seed Result) Result {
 		}
 	}
 	if res.DiagnosticCode == "" {
-		if d := diagnosticField(text); d != "" { // Veridian : champ replié lu en entier (veridian_unfold.go)
-			res.DiagnosticCode = d
+		if m := diagnosticRe.FindStringSubmatch(text); m != nil {
+			res.DiagnosticCode = strings.TrimSpace(m[1])
 		} else if m := smtpReplyRe.FindStringSubmatch(text); m != nil {
 			// Pas de ligne Diagnostic-Code: structurée, mais un code SMTP brut
 			// (ex "421 ...", "550 ...") traîne dans le texte. On le conserve pour

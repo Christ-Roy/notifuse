@@ -25,6 +25,10 @@ KENV = {**os.environ, "KUBECONFIG": os.path.expanduser("~/.kube/veridian.yaml")}
 RESULT = []
 
 
+CLASSES = ("apple_icloud bouygues corporate corporate_selfhost free freemail_fr gandi google hostinger infomaniak ionos laposte "
+           "lws microsoft orange other_hoster ovh proton scaleway security_gateway sfr_altice unclassified website_builder yahoo_aol zoho").split()
+
+
 class NonAbouti(Exception):
     pass
 
@@ -77,12 +81,18 @@ def api(method, res, body=None, **params):
 def sql(q):
     """Base de l'espace JETABLE du staging, seulement."""
     assert WS.startswith("apessai")
-    p = subprocess.run([KUBECTL, "-n", "notifuse-staging", "exec", "-i", "deploy/notifuse-staging-db", "--",
-                        "psql", "-U", "postgres", "-d", f"notifuse_ws_{WS}", "-v", "ON_ERROR_STOP=1", "-Atq"],
-                       input=q, capture_output=True, text=True, timeout=60, env=KENV)
-    if p.returncode != 0:
-        raise NonAbouti(f"psql : {p.stderr.strip()[-300:]}")
-    return p.stdout.strip()
+    # Les requêtes de l'essai sont idempotentes (UPDATE ciblés, SELECT) : une coupure du flux kubectl exec se rejoue
+    # (25/12 : « connection reset by peer » vers l'API k3s a coupé un essai après ses 25 envois).
+    for essai in range(3):
+        p = subprocess.run([KUBECTL, "-n", "notifuse-staging", "exec", "-i", "deploy/notifuse-staging-db", "--",
+                            "psql", "-U", "postgres", "-d", f"notifuse_ws_{WS}", "-v", "ON_ERROR_STOP=1", "-Atq"],
+                           input=q, capture_output=True, text=True, timeout=60, env=KENV)
+        if p.returncode == 0:
+            return p.stdout.strip()
+        if not any(m in p.stderr for m in ("connection reset", "error reading from error stream", "i/o timeout")):
+            break
+        time.sleep(5 * (essai + 1))
+    raise NonAbouti(f"psql : {p.stderr.strip()[-300:]}")
 
 
 def case(name, cond, detail):
@@ -121,6 +131,10 @@ def prepare():
         raise NonAbouti(f"provision sans api_key : {sorted(r)}")
     integ = api("POST", "/api/workspaces.createIntegration", {"workspace_id": WS, "name": "puits", "type": "email", "provider": {
         "kind": "smtp", "smtp": {"host": "127.0.0.1", "port": 1025, "use_tls": False}, "rate_limit_per_minute": 600,
+        # Débit de classe levé : 50 envois vers example.com tenaient 25 min au débit par défaut de la classe (25/12,
+        # 42 entrées en class_rate à l'échéance de l'essai). L'essai mesure l'arrêt automatique, pas le rythme.
+        "veridian_provider_class_rates": {c: 600 for c in CLASSES},
+        "veridian_provider_class_daily_cap": {c: 10000 for c in CLASSES},
         "senders": [{"id": "s1", "email": f"ap-bot-{STAMP}@agences-veridian.fr", "name": "Bot", "is_default": True}]}})["integration_id"]
     w = api("GET", "/api/workspaces.get", id=WS)["workspace"]
     hosts = {((i.get("email_provider") or {}).get("smtp") or {}).get("host") for i in w.get("integrations") or []}
