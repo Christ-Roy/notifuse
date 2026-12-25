@@ -28,6 +28,15 @@ Coupe-circuit : `VERIDIAN_LEADER=off` (chaque exemplaire mène), à n'employer q
 Les entrées publiques (MX, IMAP, SMTP) tournent sur ovh-prod : l'exemplaire d'app-01 les reçoit du tailnet depuis
 100.88.202.29, déjà dans `VERIDIAN_*_TRUSTED_PROXIES`. Une entrée déplacée ailleurs doit y ajouter son adresse.
 
+## Pas d'élasticité (infra, 25/12/2026)
+Deux copies fixes. Ajouter des copies sous charge ne soulage pas l'envoi : les copies en plus sont suiveuses, seul le
+leader envoie. Et chaque copie compte dans la règle 14 (`DB_MAX_CONNECTIONS` × (copies + 1) ≤ limite du rôle, 150) :
+à 4 copies, 250. Mesuré le 25/12 : 29 connexions au repos par copie, leader comme suiveur. Le même jour, une
+réduction automatique pouvait arrêter le leader en plein envoi : l'entrée est reprise au bout de 2 minutes, donc
+envoyée deux fois si le relais l'avait acceptée. Porte de sortie : un vrai besoin HTTP prouvé par un test de charge.
+Il faut alors, dans le même commit, la limite du rôle relevée (`BASES.md` §10), et que le leader pose
+`controller.kubernetes.io/pod-deletion-cost` sur son pod.
+
 ## Lire qui mène
 Journal de chaque allocation : « leader : cet exemplaire mène… » à la prise, « …ne mène plus » à la perte.
 `obs logs notifuse --since 4h --regex "leader :"` (le jeton Nomad par défaut n'a pas le droit de lire les journaux).
