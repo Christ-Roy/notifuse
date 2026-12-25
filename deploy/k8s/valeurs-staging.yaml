@@ -78,6 +78,9 @@ composants:
       # 25/12 : compte adresses_ro (SELECT sur la seule vue d'envoi odh.address_verifications_envoi_30j, défaut de la porte),
       # qui remplace notifuse_verif (table brute, contournait la règle des 30 jours). Mot de passe : Secret scellé.
       VERIDIAN_VERIFICATION_CH_USER: adresses_ro
+      # Recette : la VUE D'ESSAI (alimentée par l'essai avec adresses_essais_rw), jamais la vue de prod. La prod garde
+      # odh.address_verifications_envoi_30j. Garde : internal/veridian/verifgate/veridian_cibles_test.go.
+      VERIDIAN_VERIFICATION_CH_TABLE: odh.address_verifications_envoi_30j_essais
       # Fiche 118 : une séquence commerciale se met en pause seule au-delà de 5 % de non-remises après 20 envois.
       VERIDIAN_AUTOPAUSE: "on"
       # Espaces couverts (25/12) : les espaces jetables de l'essai scripts/e2e/autopause.py.

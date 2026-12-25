@@ -19,8 +19,11 @@ l'import. Le seul endroit par où tout passe est le worker.
 2. **Admis** : seul un verdict `existe`, confirmé, de moins de 30 jours. Prod : la vue d'envoi ODH
    `odh.address_verifications_envoi_30j` (migration ODH 0214) ne rend que le dernier verdict confirmé de moins de 30 jours
    par adresse (minuscules), sans colonne `confirmed` : une ligne `existe` admet, aucune ligne ou tout autre verdict
-   retient, et une vue VIDE retient tout. Même règle que VER-309 (`verification_gate.json`). Staging et prod lisent la même vue
-   avec le même compte ; la vue brute `odh.address_verifications_current` (avec `confirmed`) reste lisible par `_CH_TABLE`.
+   retient, et une vue VIDE retient tout. Même règle que VER-309 (`verification_gate.json`). La recette (staging) lit la VUE D'ESSAI
+   `odh.address_verifications_envoi_30j_essais`, même règle, alimentée par l'essai dans `odh.address_verifications_essais`
+   avec le compte `adresses_essais_rw` (INSERT, ALTER DELETE, SELECT sur cette seule table ; secret
+   `~/credentials/odh-adresses-essais-rw.env`, jamais dans le Secret de prod). Jamais la vraie table ni le compte odh du pod.
+   Garde : `verifgate/veridian_cibles_test.go` échoue si la recette vise la vraie table ou si la prod vise un objet d'essai.
    Avec la vue d'envoi, un verdict de plus de 30 jours ou non confirmé n'y figure pas : `verification_missing`.
 3. **Sinon l'entrée RESTE en file**, jamais supprimée, le contact ne sort pas de la séquence. Raisons stables (visibles dans
    `queue.explain`, `queue.entries`, `logs:decisions`) :

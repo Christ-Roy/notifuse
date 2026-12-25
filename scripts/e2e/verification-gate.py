@@ -9,10 +9,10 @@ une séquence live (trigger list.subscribed → un e-mail). Quatre contacts @exa
   D « inexistante » confirmé → reste en file, raison verification_refused
 Puis A reçoit un verdict frais, la file de la séquence est recalculée : A part (le même contact passe dès qu'il est vérifié).
 
-Les verdicts d'essai sont écrits dans la VRAIE table ODH (odh.address_verifications, source_unit = notifuse-essai-<espace>),
-lue par le vrai compte de Notifuse (adresses_ro) dans la vraie vue d'envoi (odh.address_verifications_envoi_30j : dernier
-verdict confirmé de moins de 30 jours par adresse, 25/12/2026) : la porte est éprouvée sur sa vraie source. Ils sont effacés à la fin,
-avec l'espace.
+Les verdicts d'essai sont écrits dans la TABLE D'ESSAI ODH (odh.address_verifications_essais, source_unit = notifuse-essai-<espace>)
+par le compte adresses_essais_rw, jamais dans la vraie table. Notifuse staging les lit avec son vrai compte (adresses_ro)
+dans la vue d'essai odh.address_verifications_envoi_30j_essais, même règle que la vue de prod (dernier verdict confirmé de
+moins de 30 jours par adresse, 25/12/2026). Ils sont effacés à la fin (ALTER DELETE, synchrone), avec l'espace.
 
 Sortie : 0 la porte tient · 1 une case est fausse · 2 non abouti (rien n'est affirmé).
 Usage : verification-gate.py [--keep]     Dépend de notifuse-admin (env staging) et de kubectl (ClickHouse ODH)."""
@@ -79,19 +79,54 @@ def api(method, res, body=None, **params):
             raise NonAbouti(f"{method} {res} : {e}")
 
 
+# Verdicts d'essai (infra et ODH, 25/12/2026) : écrits dans la TABLE D'ESSAI par le compte adresses_essais_rw (INSERT,
+# ALTER DELETE et SELECT sur cette seule table), lus par Notifuse staging dans la VUE D'ESSAI. Plus jamais la vraie
+# table odh.address_verifications avec le compte odh du pod : un effacement d'essai pouvait y toucher de vrais verdicts.
+ESSAIS_TABLE = "odh.address_verifications_essais"
+ESSAIS_VUE = "odh.address_verifications_envoi_30j_essais"
+ESSAIS_ENV = os.path.expanduser("~/credentials/odh-adresses-essais-rw.env")
+_TABLES_RX = re.compile(r"\bodh\.[a-z0-9_]+")
+
+
+def garde(sql):
+    """Refuse tout SQL qui vise une autre table que la table d'essai (vraie table, vue de prod, autre table)."""
+    vues = set(_TABLES_RX.findall(sql))
+    if vues != {ESSAIS_TABLE}:
+        raise AssertionError(f"SQL d'essai hors de la table d'essai : {sorted(vues)}")
+    return sql
+
+
+def _compte_essais():
+    """Le compte d'essai, lu dans le coffre par le shell : aucune valeur affichée ni passée en argument."""
+    p = subprocess.run(["bash", "-c", 'set -a; . "$1" >/dev/null 2>&1; set +a; '
+                        'printf "%s\\0%s\\0%s" "$ODH_CLICKHOUSE_URL" "$ODH_CLICKHOUSE_USER" "$ODH_CLICKHOUSE_PASSWORD"',
+                        "_", ESSAIS_ENV], capture_output=True, text=True, timeout=10)
+    url, user, pw = (p.stdout.split("\0") + ["", "", ""])[:3]
+    if not (url and user and pw):
+        raise NonAbouti(f"compte d'essai ClickHouse illisible ({ESSAIS_ENV})")
+    if user != "adresses_essais_rw":
+        raise NonAbouti(f"compte d'essai inattendu : {user}")
+    return url.rstrip("/"), user, pw
+
+
 def ch(sql):
-    """SQL d'administration ODH (écriture des verdicts d'essai), par l'entrée standard : aucun secret en argument."""
-    p = subprocess.run([KUBECTL, "-n", "odh", "exec", "-i", "odh-clickhouse-0", "-c", "clickhouse", "--", "sh", "-c",
-                        'clickhouse-client --port 29000 --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery'],
-                       input=sql, capture_output=True, text=True, timeout=60, env=KENV)
-    if p.returncode != 0:
-        raise NonAbouti(f"ClickHouse : {p.stderr.strip()[-300:]}")
-    return p.stdout.strip()
+    """SQL sur la table d'essai, en HTTP : utilisateur et clé en en-têtes (l'utilisateur dans l'adresse rend 516)."""
+    import urllib.error, urllib.request
+    url, user, pw = _compte_essais()
+    req = urllib.request.Request(url + "/?mutations_sync=2", data=garde(sql).encode(), method="POST",
+                                 headers={"X-ClickHouse-User": user, "X-ClickHouse-Key": pw})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read().decode().strip()
+    except urllib.error.HTTPError as e:
+        raise NonAbouti(f"ClickHouse HTTP {e.code} : {e.read().decode(errors='replace')[:300]}")
+    except urllib.error.URLError as e:
+        raise NonAbouti(f"ClickHouse injoignable : {e}")
 
 
 def verdict_row(email, verdict, confirmed, age_days):
     assert re.fullmatch(r"vg-[a-d]-\d{7}@example\.com", email)
-    ch(f"INSERT INTO odh.address_verifications (email, verdict, confirmed, checked_at, method, version, source_unit) VALUES "
+    ch(f"INSERT INTO {ESSAIS_TABLE} (email, verdict, confirmed, checked_at, method, version, source_unit) VALUES "
        f"('{email}', '{verdict}', {confirmed}, now64(3) - INTERVAL {age_days} DAY, 'essai-fiche-117', 'essai', '{UNIT}')")
 
 
@@ -165,7 +200,7 @@ def prepare():
 
 
 def run():
-    if ch(f"SELECT count() FROM odh.address_verifications WHERE source_unit = '{UNIT}'") != "0":
+    if ch(f"SELECT count() FROM {ESSAIS_TABLE} WHERE source_unit = '{UNIT}'") != "0":
         raise NonAbouti("verdicts d'essai déjà présents pour cet espace")
     prepare()
     verdict_row(MAIL["b"], "existe", 1, 0)
@@ -209,8 +244,8 @@ def main():
     try:
         run()
     finally:
-        ch(f"DELETE FROM odh.address_verifications WHERE source_unit = '{UNIT}'")
-        reste = ch(f"SELECT count() FROM odh.address_verifications WHERE source_unit = '{UNIT}'")
+        ch(f"ALTER TABLE {ESSAIS_TABLE} DELETE WHERE source_unit = '{UNIT}'")
+        reste = ch(f"SELECT count() FROM {ESSAIS_TABLE} WHERE source_unit = '{UNIT}'")
         log(f"verdicts d'essai restants : {reste}")
         if not a.keep:
             r = cli("wipe", "--ids", WS, check=False)
