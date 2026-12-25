@@ -5,12 +5,13 @@ Espace jetable vgessai…, profil SMTP branché sur le puits local de l'allocati
 une séquence live (trigger list.subscribed → un e-mail). Quatre contacts @example.com entrent dans la séquence :
   A sans verdict             → reste en file, raison verification_missing
   B verdict frais confirmé   → part (témoin : la porte ne bloque pas tout)
-  C verdict de 40 jours      → reste en file, raison verification_stale
-  D « existe » non confirmé  → reste en file, raison verification_refused
+  C verdict de 40 jours      → reste en file, raison verification_missing (la vue d'envoi ne garde que 30 jours)
+  D « inexistante » confirmé → reste en file, raison verification_refused
 Puis A reçoit un verdict frais, la file de la séquence est recalculée : A part (le même contact passe dès qu'il est vérifié).
 
 Les verdicts d'essai sont écrits dans la VRAIE table ODH (odh.address_verifications, source_unit = notifuse-essai-<espace>),
-lue par le vrai compte de Notifuse (notifuse_verif) : la porte est éprouvée sur sa vraie source. Ils sont effacés à la fin,
+lue par le vrai compte de Notifuse (adresses_ro) dans la vraie vue d'envoi (odh.address_verifications_envoi_30j : dernier
+verdict confirmé de moins de 30 jours par adresse, 25/12/2026) : la porte est éprouvée sur sa vraie source. Ils sont effacés à la fin,
 avec l'espace.
 
 Sortie : 0 la porte tient · 1 une case est fausse · 2 non abouti (rien n'est affirmé).
@@ -169,19 +170,20 @@ def run():
     prepare()
     verdict_row(MAIL["b"], "existe", 1, 0)
     verdict_row(MAIL["c"], "existe", 1, 40)
-    verdict_row(MAIL["d"], "existe", 0, 0)
+    verdict_row(MAIL["d"], "inexistante", 1, 0)
     r = api("POST", "/api/contacts.import", {"workspace_id": WS, "subscribe_to_lists": ["sequence"],
                                              "contacts": [{"email": e} for e in MAIL.values()]})
     log(f"import : {(r.get('report') or {}).get('state') or r}")
 
-    want = {MAIL["a"]: "verification_missing", MAIL["c"]: "verification_stale", MAIL["d"]: "verification_refused"}
+    want = {MAIL["a"]: "verification_missing", MAIL["c"]: "verification_missing", MAIL["d"]: "verification_refused"}
     got = wait(lambda: (lambda s, q: (s, q) if MAIL["b"] in s and all(q.get(k) == v for k, v in want.items()) else None)(sent(), reasons()), 600)
     s, q = got if got else (sent(), reasons())
     case("B, verdict frais confirmé : part", MAIL["b"] in s, sorted(s))
-    for k, label in (("a", "A sans verdict"), ("c", "C verdict de 40 jours"), ("d", "D existe non confirmé")):
+    for k, label in (("a", "A sans verdict"), ("c", "C verdict de 40 jours, hors de la vue"), ("d", "D inexistante")):
         case(f"{label} : reste en file ({want[MAIL[k]]})", MAIL[k] not in s and q.get(MAIL[k]) == want[MAIL[k]], q.get(MAIL[k]))
     ex = explain_reasons()
-    case("queue.explain montre les trois raisons", all(ex.get(r) == 1 for r in want.values()), ex)
+    case("queue.explain montre les raisons (2 sans verdict, 1 refusé)",
+         ex.get("verification_missing") == 2 and ex.get("verification_refused") == 1, ex)
     dec = api("GET", "/api/veridian/decisions.list", workspace_id=WS, outcome="deferred", limit=50).get("decisions") or []
     case("le journal des décisions porte la raison", any(d.get("reason") == "verification_missing" and d.get("contact_email") == MAIL["a"] for d in dec),
          sorted({d.get("reason") for d in dec}))

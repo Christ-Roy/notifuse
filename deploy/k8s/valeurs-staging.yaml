@@ -75,10 +75,9 @@ composants:
       VERIDIAN_VERIFICATION_GATE: "on"
       VERIDIAN_VERIFICATION_WORKSPACES: "vgessai*"
       VERIDIAN_VERIFICATION_CH_URL: http://100.96.29.49:28123
-      VERIDIAN_VERIFICATION_CH_USER: notifuse_verif
-      # L'essai de la fiche 117 écrit dans la table de base et lit la vue brute (une ligne par adresse, avec confirmed) ;
-      # la prod lit par défaut la vue d'envoi odh.address_verifications_envoi_30j (ODH 0214).
-      VERIDIAN_VERIFICATION_CH_TABLE: odh.address_verifications_current
+      # 25/12 : compte adresses_ro (SELECT sur la seule vue d'envoi odh.address_verifications_envoi_30j, défaut de la porte),
+      # qui remplace notifuse_verif (table brute, contournait la règle des 30 jours). Mot de passe : Secret scellé.
+      VERIDIAN_VERIFICATION_CH_USER: adresses_ro
       # Fiche 118 : une séquence commerciale se met en pause seule au-delà de 5 % de non-remises après 20 envois.
       VERIDIAN_AUTOPAUSE: "on"
       # Espaces couverts (25/12) : les espaces jetables de l'essai scripts/e2e/autopause.py.
@@ -99,7 +98,7 @@ composants:
       HUB_MAIL_CLIENT_SECRET: { secret: notifuse-staging-app, cle: NOTIFUSE_HUB_MAIL_CLIENT_SECRET, facultatif: true }
       CLASSIFIEUR_URL: { secret: notifuse-staging-app, cle: CLASSIFIEUR_URL, facultatif: true }
       CLASSIFIEUR_TOKEN: { secret: notifuse-staging-app, cle: CLASSIFIEUR_TOKEN, facultatif: true }
-      VERIDIAN_VERIFICATION_CH_PASSWORD: { secret: notifuse-staging-app, cle: ODH_VERIF_CH_PASSWORD, facultatif: true }
+      VERIDIAN_VERIFICATION_CH_PASSWORD: { secret: notifuse-staging-app, cle: ODH_ADRESSES_RO_PASSWORD, facultatif: true }
     # smtp-sink (cul-de-sac E2E cold) : annexe du pod, partage le réseau de Notifuse, écoute 127.0.0.1:1025.
     # Le code Python est dans fichiersPublics (ConfigMap). Pas de pip sur le bastion : installation dans /tmp (tmpfs).
     annexes:
