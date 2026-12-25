@@ -17,7 +17,10 @@ composants:
     sondes:
       # Nomad : selfheal /health, 6 échecs de 15 s = 90 s (verrou des bases d'espace, fiche 50). Prod seulement.
       vie: { http: /health, toutesLes: 15, delaiMax: 5, echecs: 6 }
-    replicas: 2            # Nomad : count = 2, un exemplaire par zone (spread soft). Le chart pose une PodDisruptionBudget.
+    # 25/12/2026 18 h UTC, accord infra, pour quelques heures : UNE copie. L'ordonnanceur des automatisations tournait
+    # sur les deux copies et mettait des mails en file deux fois (271 doublons en attente, 231 partis deux fois depuis le
+    # 27/11). Retour à 2 avec le correctif (ordonnanceur sous l'élection du chef, règle en base).
+    replicas: 1            # Nomad : count = 2, un exemplaire par zone (spread soft). Le chart pose une PodDisruptionBudget au-delà de 1.
     priorite: veridian-prod  # Nomad priority 80. La PriorityClass doit exister dans le cluster.
     placement: { role: app } # Nomad : constraint meta.role = app (nœuds `app`, label veridian.site/role-app)
     # 24/12 : réserve tenue par le VPA natif (veridian-lib 1.6), en place ; les limites ne bougent pas. 25/12 (infra) :
